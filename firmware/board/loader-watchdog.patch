@@ -1,0 +1,12 @@
+--- a/board.c
++++ b/board.c
+@@ -56,3 +56,9 @@
+ void board_init(void)
+ {
++	/* RT5350 watchdog: TMR1LOAD 0x10000120, TMR1CTL 0x10000128, 40 MHz / 65536 */
++	uint32_t c = READREG(KSEG1ADDR(0x10000128)) & ~0xbf;
++
++	WRITEREG(KSEG1ADDR(0x10000128), c | 0x3f);
++	WRITEREG(KSEG1ADDR(0x10000120), 0xffff);
++	WRITEREG(KSEG1ADDR(0x10000128), c | 0xbf);
+ }

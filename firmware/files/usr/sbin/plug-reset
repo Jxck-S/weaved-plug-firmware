@@ -1,0 +1,3 @@
+#!/bin/sh
+# back to the built-in settings; the firmware itself and its boot state stay
+logger -t plug-reset "settings reset"; jffs2reset -y && reboot

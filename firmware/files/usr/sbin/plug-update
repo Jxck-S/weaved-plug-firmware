@@ -1,0 +1,36 @@
+#!/bin/sh
+# plug-update check|apply <file>. An update is always a trial boot: if it fails or nobody keeps it, the old firmware returns.
+F=$2; [ -f "$F" ] || { echo "No file"; exit 1; }
+check() {
+	local h; h=$(hexdump -v -n 32 -e '1/1 "%02x"' "$F")
+	case "$h" in 27051956*) ;; *) echo "This is not a firmware file"; return 1 ;; esac
+	[ "${h:32:16}" = 8000000080000000 ] && [ "${h:58:6}" = 050200 ] || { echo "This firmware cannot start on this plug"; return 1; }
+	rm -f /tmp/fw.meta; fwtool -q -i /tmp/fw.meta "$F" 2>/dev/null && [ -s /tmp/fw.meta ] || { echo "The file is damaged or incomplete"; return 1; }
+	grep -q '"weaved,smartplug"' /tmp/fw.meta || { echo "This firmware is for a different device"; return 1; }
+	echo "OK"
+}
+check || exit 1
+[ "$1" = apply ] || exit 0
+[ -e /tmp/plug-updating ] && { echo "Already updating"; exit 1; }
+touch /tmp/plug-updating; was=$(fw_printenv -n bootstate 2>/dev/null)
+# without this marker the rollback timer also guards a power cut in the middle of the update
+C=/etc/plug/confirmed; [ -e $C ] && had=1; rm -f $C; sync
+# The image takes 4.4 MB of RAM. Without room the checks crawl, and process 1 cannot feed the 30 s watchdog while it checks.
+svc() { local s; for s in plug-mqtt plug-web sysntpd; do [ -x /etc/init.d/$s ] && /etc/init.d/$s $1; done >/dev/null 2>&1; }
+wdt() { ubus call system watchdog "{\"timeout\":$1}" >/dev/null 2>&1; }
+undo() { wdt 30; svc start; [ -n "$had" ] && touch $C; fw_setenv bootstate "${was:-2}"; fw_setenv check_boot 0; rm -f /tmp/plug-updating /tmp/plug-update-ok "$F"; logger -t plug-update "stopped: $1"; exit 1; }
+fw_setenv check_boot 0 && fw_setenv bootstate 3 || undo "cannot arm the rollback"
+[ "$(fw_printenv -n bootstate)" = 3 ] && [ "$(fw_printenv -n check_boot)" = 0 ] || undo "rollback did not arm"
+touch /tmp/plug-update-ok
+svc stop; wdt 100; echo 3 > /proc/sys/vm/drop_caches
+# everything that can fail is tried here, while going back is still safe
+sysupgrade -T "$F" > /tmp/plug-update.log 2>&1 || undo "$(tail -n 1 /tmp/plug-update.log)"
+sysupgrade -b /tmp/plug-settings.tgz >> /tmp/plug-update.log 2>&1 && [ -s /tmp/plug-settings.tgz ] || undo "could not save the settings"
+sysupgrade -f /tmp/plug-settings.tgz "$F" >> /tmp/plug-update.log 2>&1
+# sysupgrade may report an error although the installer took over (it replaces process 1 and then stops this script).
+# From here the rollback stays armed: slot B may be half written, and only a trial boot survives that.
+installing() { ! grep -q '^procd' /proc/1/comm; }
+i=0; while [ $i -lt 150 ]; do installing && sleep 600; sleep 1; i=$((i+1)); done
+# Process 1 never changed. Without the image a late installer stops before writing, so then it is safe to go back.
+rm -f "$F"; sleep 5; installing && sleep 600
+undo "the installer did not start"

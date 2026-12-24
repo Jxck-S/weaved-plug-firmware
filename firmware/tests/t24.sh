@@ -1,0 +1,6 @@
+nsrouter; short; within 40 "hotspot on first start" hotspot; TOK=; PH=192.168.252.101
+check "phone on the hotspot needs no login for Wi-Fi" 'api GET /wifi "" $PH | grep -q "Status: 200"'; check "but does for MQTT" 'api GET /mqtt "" $PH | grep -q "Status: 401"'; check "and others get nothing" 'api GET /wifi "" 10.0.2.2 | grep -q "Status: 401"'
+check "hello says setup" 'api GET /hello "" $PH | grep -q "\"setup\": true"'; check "scan works while the hotspot is on" 'api GET /wifi/scan "" $PH | grep -q "Home Net"'
+check "foreign site refused" '! printf "{}" | env -i PATH=$PATH REQUEST_METHOD=POST PATH_INFO=/wifi REMOTE_ADDR=$PH HTTP_HOST=plug HTTP_ORIGIN=http://evil CONTENT_TYPE=application/json CONTENT_LENGTH=2 /www/api | grep -q "Status: 200"'
+api POST /wifi '{"ssid":"Home Net","password":"wrong password","mode":"dhcp"}' $PH >/dev/null; sleep 5; within 70 "wrong password: hotspot returns" '[ "$(state)" = ap ] && hotspot'; check "and says why" 'api GET /hello "" $PH | grep -q "Could not join"'
+api POST /wifi '{"ssid":"Home Net","password":"correct horse","mode":"dhcp"}' $PH >/dev/null; within 60 "right password: online" online; sleep 3; check "settings now need the login" 'api GET /wifi "" $PH | grep -q "Status: 401"'; check "kept" '[ ! -e /etc/plug/net.trial ]'

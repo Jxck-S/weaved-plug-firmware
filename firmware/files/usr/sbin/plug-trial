@@ -1,0 +1,10 @@
+#!/bin/sh
+# New firmware must be confirmed with plug-confirm, or it reboots and the bootloader restores the old one.
+. /usr/sbin/plug-lib
+[ -e /etc/plug/confirmed ] && exit 0
+[ "$(fw_printenv -n bootstate 2>/dev/null)" = 2 ] && exit 0
+log "trial boot: rolling back in ${TRIAL_TIME}s unless confirmed"
+end=$(( $(uptime_s) + TRIAL_TIME ))
+echo $end > /tmp/plug-trial.deadline
+while [ "$(uptime_s)" -lt $end ]; do [ -e /etc/plug/confirmed ] && { log "confirmed"; exit 0; }; sleep 5; done
+log "not confirmed, rebooting to roll back"; sync; reboot; sleep 20; reboot -f; sleep 5; echo b > /proc/sysrq-trigger

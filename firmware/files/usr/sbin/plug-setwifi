@@ -1,0 +1,14 @@
+#!/bin/sh
+# plug-setwifi <ssid> <password>   (empty password for an open network)
+[ -n "$1" ] || { echo "usage: plug-setwifi <ssid> <password>"; exit 1; }
+hex=$(printf %s "$1" | hexdump -v -e '/1 "%02x"'); [ ${#hex} -le 64 ] || { echo "network name too long"; exit 1; }
+if [ -n "$2" ]; then
+	[ ${#2} -ge 8 ] && [ ${#2} -le 63 ] || { echo "password must be 8 to 63 characters"; exit 1; }
+	case "$2" in *[![:print:]]*) echo "password has unsupported characters"; exit 1 ;; esac
+fi
+T=/etc/plug/wpa.conf.new; umask 077
+{ echo "ctrl_interface=/var/run/wpa_supplicant"; echo "country=US"; echo "network={"; echo "	ssid=$hex"; echo "	scan_ssid=1"
+if [ -n "$2" ]; then
+	echo "	key_mgmt=WPA-PSK"; printf '\tpsk="%s"\n' "$2"
+else echo "	key_mgmt=NONE"; fi; echo "}"; } > $T || exit 1
+grep -q '^}' $T && mv $T /etc/plug/wpa.conf && sync && touch /tmp/plug-wifi-changed && echo "Saved. Joining $1 now."

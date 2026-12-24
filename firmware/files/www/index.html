@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Weaved Plug</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#fff;--fg:#09090b;--card:#fff;--muted:#f4f4f5;--mfg:#71717a;--border:#e4e4e7;--input:#e4e4e7;--pri:#18181b;--pfg:#fafafa;--ring:#a1a1aa;--red:#dc2626;--green:#16a34a;--amber:#b45309;--r:.5rem;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#09090b;--fg:#fafafa;--card:#0f0f12;--muted:#27272a;--mfg:#a1a1aa;--border:#27272a;--input:#3f3f46;--pri:#fafafa;--pfg:#18181b;--ring:#71717a;--red:#f87171;--green:#4ade80;--amber:#fbbf24;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:640px;margin:0 auto;padding:0 16px 48px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 0 14px}
+h1{font-size:18px;font-weight:600;letter-spacing:-.02em;margin:0;overflow-wrap:anywhere}h2{font-size:16px;font-weight:600;letter-spacing:-.01em;margin:0}p{margin:0}
+.sub{color:var(--mfg);font-size:13px}
+nav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--muted);border-radius:var(--r);padding:4px;margin-bottom:16px}
+nav a{color:var(--mfg);text-decoration:none;text-align:center;padding:6px 4px;border-radius:6px;font-weight:500}
+nav a[aria-current]{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px #0002}
+.card{background:var(--card);border:1px solid var(--border);border-radius:.75rem;padding:20px;margin-bottom:16px;display:grid;gap:16px;box-shadow:0 1px 2px #0000000d}
+.card>div:first-child .sub{margin-top:2px}
+.field{display:grid;gap:6px;min-width:0}.field>label,.lbl{font-weight:500}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.wide{grid-template-columns:2fr 1fr}
+input:not([type=checkbox]):not([type=radio]),select{width:100%;height:38px;padding:0 12px;border:1px solid var(--input);border-radius:calc(var(--r) - 2px);background:transparent;color:inherit;font:inherit;font-size:16px}
+input[type=file]:not([type=checkbox]){padding:5px 6px;font-size:14px}::file-selector-button{height:24px;margin-right:10px;padding:0 10px;border:0;border-radius:4px;background:var(--muted);color:var(--fg);font:inherit;font-size:13px;font-weight:500}select option{background:var(--card)}
+@media (min-width:560px){input:not([type=checkbox]):not([type=radio]),select{font-size:14px;height:36px}}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+button{height:36px;padding:0 16px;border:1px solid transparent;border-radius:calc(var(--r) - 2px);background:var(--pri);color:var(--pfg);font:inherit;font-weight:500;cursor:pointer;white-space:nowrap}
+button:hover{opacity:.9}button:disabled{opacity:.5;cursor:default}button.o{background:transparent;color:var(--fg);border-color:var(--input)}button.o:hover{background:var(--muted);opacity:1}button.d{background:transparent;color:var(--red);border-color:var(--input)}button.s{height:30px;padding:0 10px;font-size:13px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.row>div:first-child{min-width:0;overflow-wrap:anywhere}.acts{display:flex;gap:8px;flex-wrap:wrap}
+.sw{appearance:none;width:40px;height:22px;border-radius:99px;background:var(--input);position:relative;cursor:pointer;margin:0;flex:none;transition:background .15s}.sw::after{content:"";position:absolute;inset:2px auto 2px 2px;width:18px;border-radius:50%;background:var(--bg);transition:transform .15s}.sw:checked{background:var(--pri)}.sw:checked::after{transform:translateX(18px)}
+.sw.big{width:112px;height:60px}.sw.big::after{inset:5px auto 5px 5px;width:50px}.sw.big:checked::after{transform:translateX(52px)}.sw:disabled{opacity:.6}
+.power{display:grid;justify-items:center;gap:14px;padding:22px 0 12px}.power b{font-size:28px;letter-spacing:-.03em;font-weight:600}
+dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0}dt{color:var(--mfg)}dd{margin:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.badge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:99px;padding:2px 10px;font-size:12px;font-weight:500;white-space:nowrap}.badge::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mfg)}.badge.ok::before{background:var(--green)}.badge.bad::before{background:var(--red)}.badge.wait::before{background:var(--amber)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--muted);border-radius:var(--r);padding:4px}.seg label{position:relative;text-align:center;padding:5px;border-radius:6px;cursor:pointer;color:var(--mfg);font-weight:500}.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}.seg label:has(:checked){background:var(--bg);color:var(--fg);box-shadow:0 1px 2px #0002}.seg label:has(:focus-visible){outline:2px solid var(--ring)}
+.nets{border:1px solid var(--border);border-radius:var(--r);max-height:236px;overflow:auto}.nets button{display:flex;justify-content:space-between;gap:12px;width:100%;height:auto;padding:10px 12px;background:transparent;color:inherit;border:0;border-bottom:1px solid var(--border);border-radius:0;font-weight:400;text-align:left;white-space:normal;overflow-wrap:anywhere}.nets button:last-child{border:0}.nets button:hover,.nets button[aria-pressed=true]{background:var(--muted);opacity:1}.nets .sub{white-space:nowrap}
+.note{border:1px solid var(--border);border-left:3px solid var(--amber);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;display:grid;gap:10px}.note.err{border-left-color:var(--red)}
+.err-t{color:var(--red);font-size:13px}.err-t:empty{display:none}
+code,pre{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--muted);border-radius:6px}code{padding:2px 6px;overflow-wrap:anywhere}pre{margin:0;padding:12px;overflow:auto;max-height:320px;white-space:pre-wrap;overflow-wrap:anywhere}
+progress{width:100%;height:8px;accent-color:var(--pri)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--pri);color:var(--pfg);padding:10px 16px;border-radius:var(--r);box-shadow:0 6px 24px #0004;max-width:calc(100vw - 32px);opacity:0;pointer-events:none;transition:opacity .15s}#toast.on{opacity:1}
+@media (min-width:900px){.wrap:has(nav){max-width:1080px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:0 32px;padding-top:20px}header{grid-column:1/-1;border-bottom:1px solid var(--border);margin-bottom:24px}
+nav{grid-auto-flow:row;align-self:start;position:sticky;top:20px;background:none;padding:0;gap:4px}nav a{text-align:left;padding:8px 12px}nav a:hover{background:var(--muted)}nav a[aria-current]{background:var(--muted);box-shadow:none}
+main{columns:2 360px;column-gap:16px}main>*{break-inside:avoid}main:has(>:only-child){columns:auto;max-width:640px}}
+.center{max-width:380px;margin:10vh auto 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div><div id="toast" role="status"></div>
+<script>
+'use strict';
+const app = document.getElementById('app'), toastEl = document.getElementById('toast');
+let hello = {}, st = null, view = null, poll = 0, misses = 0;
+// h('div.card', {onclick}, ...children): text always goes in as text, never as HTML
+function h(tag, props, ...kids) {
+  const [t, ...cls] = tag.split('.'), e = document.createElement(t); if (cls.length) e.className = cls.join(' ');
+  if (props && (props.nodeType || typeof props !== 'object' || Array.isArray(props))) { kids.unshift(props); props = null; }
+  for (const k in props || {}) { const v = props[k]; if (v === undefined || v === null || v === false) continue; if (k.startsWith('on')) e[k] = v; else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); }
+  e.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false)); return e;
+}
+let tt; function toast(m) { toastEl.textContent = m; toastEl.className = 'on'; clearTimeout(tt); tt = setTimeout(() => toastEl.className = '', 3500); }
+async function api(method, path, body) {
+  let r; try { r = await fetch('/api' + path, { method, headers: method === 'GET' ? {} : { 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : JSON.stringify(body || {}), signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined }); }
+  catch (e) { throw Object.assign(new Error('The plug did not answer. Check your connection and try again.'), { offline: true }); }
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401 && path !== '/login') { hello.loggedIn = false; if (!hello.setup) showLogin(); }
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong (' + r.status + ')'), { status: r.status }); return j;
+}
+let ids = 0;
+function field(label, props, hint) { const id = 'f' + ++ids, i = h('input', { id, autocomplete: 'off', ...props }), e = h('div.field', h('label', { htmlFor: id }, label), i, hint && h('p.sub', hint)); e.i = i; return e; }
+function head(title, sub) { return h('div', h('h2', title), sub && h('p.sub', sub)); }
+// form with one submit button that shows progress and errors in place
+function form(btn, run, ...kids) {
+  const err = h('p.err-t', { role: 'alert' }), b = h('button', { type: 'submit' }, btn), f = h('form.card', { noValidate: true }, ...kids, err, h('div', b));
+  f.onsubmit = async e => { e.preventDefault(); err.textContent = ''; b.disabled = true; try { await run(f); } catch (x) { err.textContent = x.message; } b.disabled = false; }; return f;
+}
+function dur(s) { const d = Math.floor(s / 86400), H = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? d + ' d ' + H + ' h' : H ? H + ' h ' + m + ' min' : m ? m + ' min' : s + ' s'; }
+function bars(s) { return s >= -55 ? 'Excellent' : s >= -67 ? 'Good' : s >= -75 ? 'Fair' : 'Weak'; }
+
+function showLogin() {
+  clearTimeout(poll); const u = field('User name', { value: 'admin', autocomplete: 'username', autocapitalize: 'none' }), p = field('Password', { type: 'password', autocomplete: 'current-password' });
+  app.replaceChildren(h('div.center', form('Log in', async () => { await api('POST', '/login', { user: u.i.value, password: p.i.value }); hello.loggedIn = true; start(); }, head(hello.name || 'Weaved Plug', 'Log in to control and set up this plug.'), u, p)));
+  p.i.focus();
+}
+
+// Wi-Fi form, shared by the setup hotspot and the Wi-Fi tab
+async function wifiCard(setup) {
+  const c = await api('GET', '/wifi'), now = c.now || {}; let open = false;
+  const ssid = field('Network name', { value: c.ssid, maxLength: 32, autocapitalize: 'none' }), pw = field('Password', { type: 'password', autocomplete: 'new-password', placeholder: c.ssid && !setup ? 'Leave empty to keep the current one' : '' });
+  const nets = h('div.nets', { hidden: true }), scan = h('button.o.s', { type: 'button' }, 'Scan');
+  scan.onclick = async () => {
+    scan.disabled = true; scan.textContent = 'Scanning…';
+    try {
+      const r = await api('GET', '/wifi/scan'); nets.hidden = false;
+      nets.replaceChildren(...(r.networks.length ? r.networks.map(n => h('button', { type: 'button', 'aria-pressed': 'false', onclick: e => { for (const b of nets.children) b.setAttribute('aria-pressed', b === e.currentTarget); ssid.i.value = n.ssid; open = !n.secure; pw.hidden = open; pw.i.value = ''; if (!open) pw.i.focus(); } }, n.ssid, h('span.sub', bars(n.signal) + (n.secure ? '' : ' · Open')))) : [h('p.sub', { style: 'padding:12px' }, 'No networks found. Try again, or type the name.')]));
+    } catch (e) { toast(e.message); } scan.disabled = false; scan.textContent = 'Scan';
+  };
+  ssid.i.oninput = () => { open = false; pw.hidden = false; };
+  const ip = field('IP address', { value: c.ip || now.ip || '', inputMode: 'decimal' }), px = field('Subnet (CIDR)', { type: 'number', min: 8, max: 30, value: c.prefix || now.prefix || 24 }), gw = field('Gateway', { value: c.gateway || (now.state === 'ap' ? '' : now.gateway) || '', inputMode: 'decimal' }), dns = field('DNS server', { value: c.dns || '', placeholder: 'Gateway', inputMode: 'decimal' });
+  if (setup && !c.ip) ip.i.value = ''; const st4 = h('div', { hidden: c.mode !== 'static', style: 'display:grid;gap:12px' }, h('div.two.wide', ip, px), h('div.two', gw, dns)); const show = v => { st4.style.display = v ? 'grid' : 'none'; }; show(c.mode === 'static');
+  const radio = (v, t) => h('label', h('input', { type: 'radio', name: 'mode', value: v, checked: c.mode === v, onchange: () => { st4.hidden = v !== 'static'; show(v === 'static'); } }), t);
+  const f = form(setup ? 'Connect' : 'Save and reconnect', async f => {
+    const mode = f.elements.mode.value, b = { ssid: ssid.i.value, password: pw.i.value, open: open, mode };
+    if (mode === 'static') Object.assign(b, { ip: ip.i.value.trim(), prefix: parseInt(px.i.value, 10) || 0, gateway: gw.i.value.trim(), dns: dns.i.value.trim() });
+    const r = await api('POST', '/wifi', b); setup ? setupDone(b.ssid, r.ip) : netWait(r, now.ip);
+  }, head(setup ? 'Connect to Wi-Fi' : 'Wi-Fi and network', setup ? 'Choose your home network. The plug only supports 2.4 GHz.' : 'If a change does not work, the plug goes back to the settings it has now.'),
+    h('div.row', h('span.lbl', 'Networks nearby'), scan), nets, ssid, pw, h('div.field', h('span.lbl', 'IP address'), h('div.seg', radio('dhcp', 'Automatic (DHCP)'), radio('static', 'Static'))), st4);
+  if (setup) setTimeout(() => scan.click(), 50); return f;
+}
+function setupDone(ssid, ip) {
+  clearTimeout(poll); app.replaceChildren(h('div.center', h('div.card', head('Joining ' + ssid), h('p', 'This hotspot now turns off. Connect your phone back to your home Wi-Fi, then open the plug at:'), h('p', h('code', ip ? 'http://' + ip : 'http://weaved-plug')), !ip && h('p.sub', 'If that name does not open, look for "weaved-plug" in your router\'s device list.'), h('p.sub', 'If it cannot connect, the hotspot WeavedPlug-Setup comes back in about two minutes.'))));
+}
+function netWait(r, oldIp) {
+  clearTimeout(poll); const moved = r.ip && r.ip !== location.hostname, msg = h('p.sub', 'Reconnecting…');
+  app.replaceChildren(h('div.center', h('div.card', head('Applying network settings'), moved ? h('p', 'Within 3 minutes, open the new address and log in. Otherwise the plug goes back to its old settings.') : h('p', 'This page continues when the plug is back.'), moved && h('div', h('button', { onclick: () => location.href = 'http://' + r.ip + '/' }, 'Open ' + r.ip)), msg)));
+  let n = 0; const go = async () => { n++; try { const s = await api('GET', '/status'); if (n > 3 && !s.netTrial && s.wifi.state === 'online') { hello = await api('GET', '/hello'); toast(hello.message || (moved ? 'The old settings are back' : 'Network settings saved')); return start(); } } catch (e) { if (e.status === 401) return; } if (n === 40) msg.textContent = 'Still waiting. If your router gave the plug a new address, look for "weaved-plug" in its device list.'; poll = setTimeout(go, 3000); }; poll = setTimeout(go, 5000);
+}
+
+const tabs = {
+  switch: ['Switch', () => {
+    const sw = h('input.sw.big', { type: 'checkbox', role: 'switch', 'aria-label': 'Power' }), t = h('b'), wifi = h('span.badge'), mq = h('span.badge'), dl = h('dl'); let busy = false;
+    sw.onchange = async () => { busy = true; const w = sw.checked; t.textContent = w ? 'On' : 'Off'; try { st.state = (await api('POST', '/switch', { state: w ? 'on' : 'off' })).state; } catch (e) { toast(e.message); } busy = false; upd(); };
+    const upd = () => {
+      if (!st) return; if (!busy) { sw.checked = st.state === 'on'; t.textContent = st.state === 'on' ? 'On' : 'Off'; }
+      const w = st.wifi, m = st.mqtt; wifi.textContent = w.state === 'ap' ? 'Setup hotspot' : w.ssid || 'Wi-Fi'; wifi.className = 'badge ' + (w.state === 'online' ? 'ok' : 'wait');
+      mq.textContent = { connected: 'MQTT connected', connecting: 'MQTT connecting', error: 'MQTT problem', off: 'MQTT off' }[m.state] || 'MQTT'; mq.className = 'badge ' + ({ connected: 'ok', error: 'bad', connecting: 'wait' }[m.state] || '');
+      dl.replaceChildren(...[['Address', w.ip], ['Signal', w.signal ? bars(w.signal) + ' (' + w.signal + ' dBm)' : '–'], ['Running for', dur(st.uptime)], m.state === 'error' && ['MQTT', m.detail || 'Cannot reach the broker']].filter(Boolean).flatMap(([a, b]) => [h('dt', a), h('dd', b)]));
+    }; upd();
+    return { el: [h('div.card', h('div.power', sw, t), h('div.acts', { style: 'justify-content:center' }, wifi, mq)), h('div.card', dl)], upd };
+  }],
+  wifi: ['Wi-Fi', async () => ({ el: [await wifiCard(false)] })],
+  mqtt: ['MQTT', async () => {
+    const c = await api('GET', '/mqtt'), on = h('input.sw', { type: 'checkbox', role: 'switch', id: 'mqon', checked: c.enabled }), badge = h('span.badge'), det = h('p.sub');
+    const host = field('Broker address', { value: c.host, placeholder: '192.168.1.10', autocapitalize: 'none' }), port = field('Port', { type: 'number', value: c.port, min: 1, max: 65535 }), user = field('User name', { value: c.user, autocapitalize: 'none' }), pw = field('Password', { type: 'password', autocomplete: 'new-password', placeholder: c.hasPassword ? 'Unchanged' : '' }), topic = field('Topic', { value: c.topic, autocapitalize: 'none' }, 'The plug listens on topic/set and reports on topic/state.'), name = field('Name in Home Assistant', { value: c.name, maxLength: 40 });
+    const upd = () => { if (!st) return; const m = st.mqtt; badge.textContent = { connected: 'Connected', connecting: 'Connecting', error: 'Problem', off: 'Off' }[m.state] || m.state; badge.className = 'badge ' + ({ connected: 'ok', error: 'bad', connecting: 'wait' }[m.state] || ''); det.textContent = m.state === 'error' ? m.detail || 'Cannot reach the broker' : ''; }; upd();
+    return { upd, el: [form('Save', async () => {
+      const b = { enabled: on.checked, host: host.i.value.trim(), port: parseInt(port.i.value, 10) || 0, user: user.i.value, topic: topic.i.value.trim(), name: name.i.value.trim() }; if (pw.i.value) b.password = pw.i.value;
+      await api('POST', '/mqtt', b); pw.i.value = ''; toast('Saved. Reconnecting to the broker.'); refresh();
+    }, h('div.row', head('MQTT', 'Home Assistant finds the plug by itself.'), badge), det, h('div.row', h('label.lbl', { htmlFor: 'mqon' }, 'Use MQTT'), on), h('div.two.wide', host, port), h('div.two', user, pw), topic, name)] };
+  }],
+  api: ['API', async () => {
+    const list = h('div', { style: 'display:grid;gap:12px' }), out = h('div', { hidden: true, style: 'display:grid;gap:8px' }); out.style.display = 'none';
+    const load = async () => { const { keys } = await api('GET', '/keys'); list.replaceChildren(...(keys.length ? keys.map(k => h('div.row', h('div', h('div.lbl', k.name), h('div.sub', (k.scope === 'full' ? 'Full access' : 'Switch only') + ' · ' + new Date(k.created * 1000).toLocaleDateString())), h('button.d.s', { onclick: async () => { if (!confirm('Delete the key "' + k.name + '"? Anything using it stops working.')) return; try { await api('DELETE', '/keys', { id: k.id }); await load(); } catch (e) { toast(e.message); } } }, 'Delete'))) : [h('p.sub', 'No keys yet.')])); }; await load();
+    const name = field('Name', { maxLength: 40, placeholder: 'Living room script' }), scope = h('select', { id: 'scope' }, h('option', { value: 'switch' }, 'Switch only'), h('option', { value: 'full' }, 'Full access'));
+    return { el: [form('Create key', async () => {
+      const r = await api('POST', '/keys', { name: name.i.value, scope: scope.value }); name.i.value = ''; out.hidden = false; out.style.display = 'grid';
+      out.replaceChildren(h('p', 'Copy this key now. It is not shown again.'), h('code', { style: 'padding:10px;user-select:all' }, r.key)); await load();
+    }, head('API keys', 'For scripts and other apps. Each one can be deleted on its own.'), list, h('div.two', name, h('div.field', h('label', { htmlFor: 'scope' }, 'Access'), scope)), out),
+      h('div.card', head('Example'), h('pre', 'curl -X POST http://' + location.host + '/api/switch \\\n  -H "Authorization: Bearer YOUR_KEY" \\\n  -d \'{"state":"toggle"}\''), h('p.sub', 'Use on, off or toggle. GET /api/switch reads the state, and GET /api/status shows everything.'))] };
+  }],
+  system: ['System', async () => {
+    const acc = await api('GET', '/account'), user = field('User name', { value: acc.user, autocomplete: 'username', autocapitalize: 'none' }), cur = field('Current password', { type: 'password', autocomplete: 'current-password' }), pw = field('New password', { type: 'password', autocomplete: 'new-password', placeholder: 'Unchanged' }), pw2 = field('Repeat new password', { type: 'password', autocomplete: 'new-password' });
+    const file = field('Firmware file', { type: 'file', accept: '.bin' }), bar = h('progress', { max: 100, value: 0 }); bar.style.display = 'none'; const dl = h('dl'), log = h('pre', { hidden: true }); log.style.display = 'none';
+    const act = (label, cls, ask, path, body, done) => h('button.' + cls, { type: 'button', onclick: async () => { if (ask && !confirm(ask)) return; try { await api('POST', path, body); done(); } catch (e) { toast(e.message); } } }, label);
+    const upd = () => { if (st) dl.replaceChildren(...[['Version', st.version], ['Running for', dur(st.uptime)], ['Free memory', (st.memory.available / 1024).toFixed(1) + ' of ' + (st.memory.total / 1024).toFixed(0) + ' MB'], ['Hardware address', st.wifi.mac]].flatMap(([a, b]) => [h('dt', a), h('dd', b)])); }; upd();
+    return { upd, el: [h('div.card', head('About'), dl),
+      form('Save login', async () => { if (pw.i.value !== pw2.i.value) throw new Error('The new passwords do not match'); await api('POST', '/account', { user: user.i.value.trim(), current: cur.i.value, password: pw.i.value }); for (const x of [cur, pw, pw2]) x.i.value = ''; toast('Login saved. Other devices were logged out.'); }, head('Login', 'For this page. SSH keeps its own password.'), user, cur, h('div.two', pw, pw2)),
+      form('Install update', () => new Promise((ok, no) => {
+        const f = file.i.files[0]; if (!f) return no(new Error('Choose a firmware file')); if (!confirm('Install ' + f.name + '? The plug restarts and its power is off for a few minutes.')) return ok();
+        const x = new XMLHttpRequest(); bar.style.display = ''; x.upload.onprogress = e => bar.value = e.loaded / e.total * 100; x.open('POST', '/api/system/update'); x.setRequestHeader('Content-Type', 'application/octet-stream');
+        x.onload = () => { bar.style.display = 'none'; let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {} x.status === 200 ? (ok(), waitBack('Installing the update', 'This takes a few minutes. Do not unplug it. If the new version does not start, the old firmware comes back.')) : no(new Error(j.error || 'Upload failed')); }; x.onerror = () => { bar.style.display = 'none'; no(new Error('The upload was interrupted')); }; x.send(f);
+      }), head('Update', 'A new version runs on trial for 15 minutes until you choose to keep it.'), file, bar),
+      h('div.card', head('Maintenance'), h('div.acts',
+        h('button.o', { onclick: async () => { try { log.textContent = (await api('GET', '/logs')).log; log.style.display = ''; log.hidden = false; log.scrollTop = 1e6; } catch (e) { toast(e.message); } } }, 'Show log'),
+        act('Restart', 'o', 'Restart the plug? Its power is off for about two minutes.', '/system/restart', {}, () => waitBack('Restarting')), act('Open setup hotspot', 'o', 'The plug leaves your Wi-Fi for about 5 minutes and opens WeavedPlug-Setup. Continue?', '/system/hotspot', {}, () => waitBack('Setup hotspot is open', 'Join WeavedPlug-Setup, or wait for the plug to come back.')),
+        act('Reset settings', 'd', 'Reset everything to the built-in settings? This removes your API keys, login and MQTT changes.', '/system/reset', { confirm: 'RESET' }, () => waitBack('Resetting'))), log),
+      h('div', h('button.o', { onclick: async () => { try { await api('POST', '/logout'); } catch (e) {} hello.loggedIn = false; showLogin(); } }, 'Log out'))] };
+  }]
+};
+function waitBack(title, sub) { clearTimeout(poll); app.replaceChildren(h('div.center', h('div.card', head(title, sub), h('p.sub', 'This page continues when the plug is back.')))); let gone = false, n = 0; const go = async () => { n++; try { hello = await api('GET', '/hello'); if (gone || n > 20) return start(); } catch (e) { gone = true; } poll = setTimeout(go, 4000); }; poll = setTimeout(go, 4000); }
+
+const notes = h('div');
+function banner() {
+  const out = []; if (misses > 1) out.push(h('div.note.err', { role: 'alert' }, 'The plug is not answering. Retrying…'));
+  if (hello.message) out.push(h('div.note.err', hello.message + ' The previous settings are back.'));
+  if (st && st.firmwareTrial) out.push(h('div.note', h('div', h('b', 'New firmware on trial'), h('p.sub', 'It is undone in ' + dur(st.firmwareTrial.left) + ' unless you keep it. Check that everything works first.')), h('div', h('button.s', { onclick: async () => { try { await api('POST', '/system/keep'); toast('This version is now permanent'); refresh(); } catch (e) { toast(e.message); } } }, 'Keep this version'))));
+  const sig = out.map(x => x.textContent).join(); if (sig !== banner.sig) { banner.sig = sig; notes.replaceChildren(...out); }
+}
+async function refresh() { clearTimeout(poll); try { st = await api('GET', '/status'); misses = 0; view && view.upd && view.upd(); } catch (e) { if (e.status === 401) return; misses++; } banner(); poll = setTimeout(refresh, document.hidden ? 15000 : 4000); }
+async function route() {
+  if (!hello.loggedIn) return; const k = tabs[location.hash.slice(1)] ? location.hash.slice(1) : 'switch', main = document.querySelector('main'); if (!main) return;
+  for (const a of document.querySelectorAll('nav a')) a.hash === '#' + k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  const mine = route.n = (route.n || 0) + 1; view = null; try { const v = await tabs[k][1](); if (mine !== route.n) return; view = v; main.replaceChildren(...v.el); } catch (e) { if (mine === route.n && e.status !== 401) main.replaceChildren(h('div.card', h('p', e.message), h('div', h('button.o', { onclick: route }, 'Try again')))); }
+}
+async function start() {
+  banner.sig = null; app.replaceChildren(h('header', h('h1', hello.name || 'Weaved Plug')), h('nav', Object.entries(tabs).map(([k, t]) => h('a', { href: '#' + k }, t[0]))), h('div', notes, h('main'))); await refresh(); document.title = hello.name || 'Weaved Plug'; route();
+}
+async function boot() {
+  try { hello = await api('GET', '/hello'); } catch (e) { app.replaceChildren(h('div.center', h('div.card', h('p', e.message), h('div', h('button', { onclick: boot }, 'Try again'))))); return; }
+  if (hello.loggedIn) return start(); if (!hello.setup) return showLogin();
+  try { const c = await wifiCard(true); app.replaceChildren(h('header', h('h1', hello.name)), hello.message ? h('div.note.err', { role: 'alert' }, hello.message + ' Check the details and try again.') : '', c, h('div', h('button.o', { onclick: showLogin }, 'Log in for all settings'))); } catch (e) { showLogin(); }
+}
+window.onhashchange = route; document.onvisibilitychange = () => { if (!document.hidden && hello.loggedIn && document.querySelector('main')) refresh(); }; boot();
+</script>
+</body>
+</html>

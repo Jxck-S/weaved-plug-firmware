@@ -1,0 +1,38 @@
+# Shared settings and helpers. Tests may override paths in /etc/plug/test.conf.
+RELAY=/sys/class/leds/relay/brightness
+LED_POWER=/sys/class/leds/blue:power/brightness
+LED_STATUS=/sys/class/leds/blue:status
+LED_AMBER=/sys/class/leds/amber:status
+WPA_CONF=/etc/plug/wpa.conf
+AP_CONF=/etc/plug/ap.conf
+STATE_FILE=/etc/plug/relay.state
+IF=wlan0
+AP_IP=192.168.252.1
+FAIL_AFTER=180      # seconds without Wi-Fi before the setup hotspot starts
+AP_TIME=300         # hotspot time before trying home Wi-Fi again
+RETRY_TIME=90       # how long each retry of home Wi-Fi lasts
+JOIN_TIME=75        # a new Wi-Fi setting must connect within this
+VISIT_TIME=180      # a new static IP must be opened in a browser within this
+REANNOUNCE=300      # seconds between full MQTT announcements
+TRIAL_TIME=900      # unconfirmed new firmware reboots (and rolls back) after this
+[ -f /etc/plug/test.conf ] && . /etc/plug/test.conf
+
+log() { logger -t "${0##*/}" "$*"; }
+led() { [ -e "$1/trigger" ] && echo "$2" > "$1/trigger" 2>/dev/null; [ -n "$3" ] && echo "$3" > "$1/brightness" 2>/dev/null; return 0; }
+relay_get() { local v; read -r v < "$RELAY" 2>/dev/null || return 1; [ "$v" = 0 ] && echo OFF || echo ON; }
+relay_set() {
+	case "$1" in
+	ON) echo 1 > "$RELAY"; echo 1 > "$LED_POWER" ;;
+	OFF) echo 0 > "$RELAY"; echo 0 > "$LED_POWER" ;;
+	TOGGLE) if [ "$(relay_get)" = ON ]; then relay_set OFF; else relay_set ON; fi ;;
+	*) return 1 ;;
+	esac 2>/dev/null
+}
+uptime_s() { local u r; read -r u r < /proc/uptime; echo "${u%%.*}"; }
+have_ip() { ip -4 addr show dev $IF 2>/dev/null | grep -q 'inet '; }
+tmo() { # tmo <seconds> <command...>: this busybox has no timeout command
+	local p k rc t=$1; shift
+	"$@" & p=$!
+	( sleep "$t"; kill $p ) >/dev/null 2>&1 & k=$!
+	wait $p; rc=$?; kill $k 2>/dev/null; return $rc
+}

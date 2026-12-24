@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
+// Weaved Smart Plug: RT5350F, 32 MB RAM, 16 MB SPI NOR (MX25L12805D)
+// Pins and flash layout from Weaved's 2015 WEAVEDSMARTPLUG.dts and the running device.
+#include "rt5350.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+/ {
+	compatible = "weaved,smartplug", "ralink,rt5350-soc";
+	model = "Weaved SmartPlug";
+
+	aliases {
+		led-boot = &led_status;
+		led-failsafe = &led_amber;
+		led-running = &led_status;
+		led-upgrade = &led_amber;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led_status: status {
+			label = "blue:status";
+			gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
+		};
+
+		power {
+			label = "blue:power";
+			gpios = <&gpio0 2 GPIO_ACTIVE_LOW>;
+			default-state = "keep";
+		};
+
+		led_amber: amber {
+			label = "amber:status";
+			gpios = <&gpio0 19 GPIO_ACTIVE_LOW>;
+		};
+
+		/* Mains relay, high = on. Exposed as an LED so its state is never pulsed. */
+		relay {
+			label = "relay";
+			gpios = <&gpio0 18 GPIO_ACTIVE_HIGH>;
+			default-state = "keep";
+			retain-state-shutdown;
+		};
+	};
+
+	keys {
+		compatible = "gpio-keys";
+
+		reset {
+			label = "reset";
+			gpios = <&gpio0 17 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+		};
+	};
+};
+
+&state_default {
+	gpio {
+		groups = "i2c", "jtag";
+		function = "gpio";
+	};
+};
+
+&spi0 {
+	status = "okay";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <10000000>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "u-boot";
+				reg = <0x0 0x30000>;
+				read-only;
+			};
+
+			partition@30000 {
+				/* Writable so plug-confirm can accept or reject a trial boot. */
+				label = "u-boot-env";
+				reg = <0x30000 0x10000>;
+			};
+
+			partition@40000 {
+				label = "factory";
+				reg = <0x40000 0x10000>;
+				read-only;
+
+				nvmem-layout {
+					compatible = "fixed-layout";
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					eeprom_factory_0: eeprom@0 {
+						reg = <0x0 0x200>;
+					};
+
+					macaddr_factory_4: macaddr@4 {
+						reg = <0x4 0x6>;
+					};
+				};
+			};
+
+			/* Slot A: Weaved's original firmware, kept as the fallback. */
+			partition@50000 {
+				label = "slot-a";
+				reg = <0x50000 0x770000>;
+				read-only;
+			};
+
+			/* Slot B: the bootloader boots 0x7c0000 when bootstate is 2 or 3. */
+			partition@7c0000 {
+				compatible = "denx,uimage";
+				label = "firmware";
+				reg = <0x7c0000 0x820000>;
+			};
+		};
+	};
+};
+
+&ethernet {
+	nvmem-cells = <&macaddr_factory_4>;
+	nvmem-cell-names = "mac-address";
+};
+
+&esw {
+	mediatek,portmap = <0x2f>;
+};
+
+&wmac {
+	nvmem-cells = <&eeprom_factory_0>;
+	nvmem-cell-names = "eeprom";
+};

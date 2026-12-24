@@ -1,0 +1,7 @@
+#!/bin/sh
+# tap: toggle relay | hold 5 s: setup hotspot | hold 15 s: reset settings (built-in Wi-Fi is kept)
+. /usr/sbin/plug-lib
+[ "$ACTION" = released ] || exit 0
+if [ "${SEEN:-0}" -ge 15 ]; then plug-reset
+elif [ "${SEEN:-0}" -ge 5 ]; then log "hotspot requested"; touch /tmp/plug-ap-request
+elif [ "${SEEN:-0}" -lt 3 ]; then relay_set TOGGLE; fi

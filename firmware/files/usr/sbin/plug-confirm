@@ -1,0 +1,5 @@
+#!/bin/sh
+# Make this firmware permanent. Only reports success after reading the setting back.
+fw_setenv bootstate 2 && fw_setenv check_boot 0
+if [ "$(fw_printenv -n bootstate 2>/dev/null)" = 2 ]; then touch /etc/plug/confirmed; sync; echo "Confirmed: slot B is now permanent."
+else echo "NOT confirmed: could not save the boot setting."; exit 1; fi

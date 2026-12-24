@@ -1,0 +1,67 @@
+#!/bin/sh
+# MQTT bridge for the Weaved plug relay, with Home Assistant discovery.
+# Remove: /etc/init.d/plug-mqtt stop; /etc/init.d/plug-mqtt disable;
+#         rm /etc/init.d/plug-mqtt /usr/bin/plug-mqtt /etc/plug-mqtt.conf
+. /etc/plug-mqtt.conf
+. /lib/functions/weavediot.sh
+
+GPIO=/sys/class/gpio/gpio$WEAVEDIOT_RELAY/value
+AVAIL=$BASE/availability; STATE=$BASE/state; CMD=$BASE/set
+DISC=homeassistant/switch/$NODE/config
+
+pub() { mosquitto_pub -h "$MQTT_HOST" -p "$MQTT_PORT" -u "$MQTT_USER" -P "$MQTT_PASS" -q 1 -r -t "$1" -m "$2" 2>/dev/null; }
+
+pub_state() {
+    read -r v < "$GPIO" || return 1
+    if [ "$v" = 1 ]; then pub "$STATE" ON; else pub "$STATE" OFF; fi
+}
+
+announce() {
+    pidof mosquitto_sub >/dev/null || return 1
+    pub "$DISC" "{\"name\":null,\"unique_id\":\"$NODE\",\"default_entity_id\":\"$ENTITY\",\"command_topic\":\"$CMD\",\"state_topic\":\"$STATE\",\"availability_topic\":\"$AVAIL\",\"device_class\":\"outlet\",\"qos\":1,\"device\":{\"identifiers\":[\"$NODE\"],\"name\":\"Weaved Smart Plug\",\"manufacturer\":\"Weaved\",\"model\":\"Smart Plug (RT5350)\",\"sw_version\":\"OpenWrt 14.07\"}}"
+    pub_state
+    pub "$AVAIL" online
+}
+
+relay() {
+    case "$1" in
+    ON)  weavediot_relay_on;  weavediot_led_on  "$WEAVEDIOT_LED_BLUE2" ;;
+    OFF) weavediot_relay_off; weavediot_led_off "$WEAVEDIOT_LED_BLUE2" ;;
+    *) return ;;
+    esac
+    pub_state
+}
+
+# Report changes made by the button or web page within a second; refresh every 5 min.
+watch_relay() {
+    last=; n=0
+    while :; do
+        read -r cur < "$GPIO"
+        if [ "$cur" != "$last" ] || [ $n -ge 300 ]; then pub_state && last=$cur; n=0; fi
+        n=$((n+1)); sleep 1
+    done
+}
+
+listen() {
+    while :; do
+        (sleep 3; announce) &
+        mosquitto_sub -h "$MQTT_HOST" -p "$MQTT_PORT" -u "$MQTT_USER" -P "$MQTT_PASS" -i "$NODE" \
+            -k 30 -q 1 -v --will-topic "$AVAIL" --will-payload offline --will-retain --will-qos 1 \
+            -t "$CMD" -t "$AVAIL" -t homeassistant/status 2>/dev/null |
+        while read -r topic msg; do
+            case "$topic" in
+            "$CMD") relay "$msg" ;;
+            "$AVAIL") [ "$msg" = offline ] && announce ;;
+            homeassistant/status) [ "$msg" = online ] && { sleep 2; announce; } ;;
+            esac
+        done
+        logger -t plug-mqtt "broker connection ended, retrying in 10s"
+        sleep 10
+    done
+}
+
+cleanup() { trap - TERM INT; kill $W $L 2>/dev/null; killall mosquitto_sub 2>/dev/null; pub "$AVAIL" offline; exit 0; }
+trap cleanup TERM INT
+watch_relay & W=$!
+listen & L=$!
+wait

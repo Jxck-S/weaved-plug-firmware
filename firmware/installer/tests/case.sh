@@ -1,0 +1,1 @@
+cd /tmp; mkdir k ko; for f in /bb/*.ipk; do tar -xzf $f -C k; tar -xzf k/data.tar.gz -C k; done; cp $(find k -name '*.ko') ko/; ls ko | tr '\n' ' '; echo; python3 -W ignore /p/installer/tests/run.py $1

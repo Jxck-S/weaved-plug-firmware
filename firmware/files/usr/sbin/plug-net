@@ -1,0 +1,109 @@
+#!/bin/sh
+# Wi-Fi manager: join the saved network; if that fails, run a setup hotspot and keep retrying.
+. /usr/sbin/plug-lib
+RUN=/var/run/plug; mkdir -p $RUN
+REQ=/tmp/plug-ap-request
+CHANGED=/tmp/plug-wifi-changed
+
+ST=/tmp/plug-net.state; TRIAL=/etc/plug/net.trial; VISITED=/tmp/plug-visited; MSG=/tmp/plug-net.msg
+state() { echo "$1" > $ST.new; mv $ST.new $ST; }
+deadline() { echo $(( $(uptime_s) + $1 )) > /tmp/plug-net.deadline; }
+gw_ok() { # the router answers ping or at least ARP
+	local g; g=$(ip route show default 2>/dev/null | sed -n 's/.*via \([0-9.]*\).*/\1/p' | head -n 1); [ -n "$g" ] || return 1
+	ping -c 1 -W 2 "$g" >/dev/null 2>&1 && return 0; ip neigh show "$g" 2>/dev/null | grep -qE 'REACHABLE|DELAY|STALE'
+}
+net_keep() { rm -f $TRIAL /etc/plug/wpa.conf.prev /etc/plug/net.conf.prev; sync; log "new network settings kept"; }
+net_revert() { # back to the last settings that worked
+	local kind f; kind=$(cat $TRIAL 2>/dev/null)
+	for f in wpa.conf net.conf; do if [ -f /etc/plug/$f.prev ]; then mv /etc/plug/$f.prev /etc/plug/$f; elif [ $f = net.conf ]; then rm -f /etc/plug/$f; fi; done
+	rm -f $TRIAL; sync; echo "$1" > $MSG; log "$1 Previous settings restored."; [ "$kind" = setup ] && touch $REQ
+}
+kill_pid() { [ -s "$1" ] && kill "$(cat "$1")" 2>/dev/null; rm -f "$1"; }
+stop_all() {
+	kill_pid $RUN/udhcpc.pid; kill_pid $RUN/wpa.pid; kill_pid $RUN/hostapd.pid; kill_pid $RUN/dnsmasq.pid
+	sleep 1; ip addr flush dev $IF 2>/dev/null; ip link set $IF down 2>/dev/null
+}
+ensure_if() { # the radio is found by presence, not by a fixed device path
+	local phy t=0
+	while :; do
+		for phy in ${PHY:-$(ls /sys/class/ieee80211 2>/dev/null)}; do
+			[ -d /sys/class/net/$IF ] && return 0
+			iw phy "$phy" interface add $IF type managed 2>/dev/null && return 0
+		done
+		t=$((t+1)); [ $((t % 30)) = 0 ] && log "no Wi-Fi radio after ${t}s"
+		sleep 1
+	done
+}
+client_start() {
+	rm -f $CHANGED; state connecting; ensure_if; iw dev $IF set type managed 2>/dev/null; ip link set $IF up
+	led $LED_STATUS timer; led $LED_AMBER none 0
+	wpa_supplicant -B -D nl80211 -i $IF -c $WPA_CONF -P $RUN/wpa.pid >/dev/null 2>&1 || log "wpa_supplicant did not start"
+	echo -900 > "/proc/$(cat $RUN/wpa.pid)/oom_score_adj" 2>/dev/null
+	MODE=dhcp; [ -f /etc/plug/net.conf ] && . /etc/plug/net.conf
+	if [ "$MODE" = static ]; then
+		ip addr replace "$IPADDR/$PREFIX" broadcast + dev $IF; ip route replace default via "$GATEWAY" dev $IF; echo "nameserver $DNS" > /tmp/resolv.conf; return
+	fi
+	udhcpc -b -S -t 5 -T 3 -A 5 -i $IF -x hostname:"$(cat /proc/sys/kernel/hostname)" -s /usr/sbin/plug-dhcp -p $RUN/udhcpc.pid >/dev/null 2>&1
+}
+wpa_alive() { kill -0 "$(cat $RUN/wpa.pid 2>/dev/null)" 2>/dev/null; }
+rest_up() { # Everything else starts after the first connection, one by one. During a busy boot the CPU cannot keep up with received Wi-Fi frames and they fill the RAM.
+	[ -e /tmp/plug-rest ] && return; touch /tmp/plug-rest
+	(for s in plug-mqtt plug-web sysntpd; do sleep 4; /etc/init.d/$s start; done) >/dev/null 2>&1 &
+}
+linked() { iw dev $IF link 2>/dev/null | grep -q '^Connected'; }
+client_ok() { linked && have_ip; }
+ap_start() {
+	ensure_if; ip link set $IF down 2>/dev/null
+	led $LED_STATUS none 0; led $LED_AMBER timer
+	hostapd -B -P $RUN/hostapd.pid $AP_CONF >/dev/null 2>&1 || log "hotspot did not start"
+	ip addr add $AP_IP/24 dev $IF 2>/dev/null; ip link set $IF up
+	dnsmasq -C /dev/null --interface=$IF --bind-interfaces --except-interface=lo --no-resolv --no-hosts \
+		--dhcp-range=${AP_IP%.*}.100,${AP_IP%.*}.150,255.255.255.0,10m --address=/#/$AP_IP --dhcp-authoritative \
+		--dhcp-leasefile=/tmp/plug.leases --cache-size=0 --pid-file=$RUN/dnsmasq.pid
+	state ap; rest_up; log "setup hotspot on"
+}
+ap_busy() { iw dev $IF station dump 2>/dev/null | grep -q '^Station'; }
+wait_client() { # wait_client <seconds>: true as soon as we are online
+	local end=$(( $(uptime_s) + $1 ))
+	while [ "$(uptime_s)" -lt $end ]; do [ -e $REQ ] || [ -e $CHANGED ] && return 1; client_ok && return 0; wpa_alive || { log "Wi-Fi program died, restarting it"; stop_all; client_start; }; sleep 2; done
+	return 1
+}
+trap 'stop_all; exit 0' TERM INT
+ip link set lo up; ip addr add 127.0.0.1/8 dev lo 2>/dev/null
+iw reg set US 2>/dev/null
+rm -f $REQ; limit=$FAIL_AFTER; stop_all; echo -500 > /proc/$$/oom_score_adj
+while :; do
+	if [ ! -e $REQ ] && grep -q '^network={' $WPA_CONF 2>/dev/null; then
+		client_start
+		[ -e $TRIAL ] && { limit=$JOIN_TIME; deadline $JOIN_TIME; }
+		if wait_client $limit; then
+			rest_up
+			if [ -e $TRIAL ]; then
+				t=0; while ! gw_ok && [ $t -lt 10 ]; do t=$((t+1)); sleep 1; done
+				if ! gw_ok; then net_revert "Connected, but the router did not answer."; stop_all; continue; fi
+				if [ "$(cat $TRIAL)" = visit ]; then
+					rm -f $VISITED; deadline $VISIT_TIME; state trial; log "waiting for a visit at the new address"
+					end=$(( $(uptime_s) + VISIT_TIME )); while [ "$(uptime_s)" -lt $end ] && [ ! -e $VISITED ]; do sleep 1; done
+					if [ ! -e $VISITED ]; then net_revert "Nobody opened the plug at its new address."; stop_all; continue; fi
+				fi
+				net_keep
+			fi
+			state online; rm -f $MSG
+			log "online: $(ip -4 addr show dev $IF | sed -n 's/.*inet \([^ ]*\).*/\1/p')"; led $LED_STATUS none 1
+			bad=0; limit=$FAIL_AFTER
+			while [ $bad -lt $FAIL_AFTER ] && [ ! -e $REQ ] && [ ! -e $CHANGED ]; do
+				if client_ok; then bad=0; else
+					bad=$((bad+5)); if [ $bad = 60 ] || ! wpa_alive; then log "link lost, restarting Wi-Fi"; stop_all; client_start; fi
+				fi
+				sleep 5
+			done
+		fi
+		if [ -e $TRIAL ] && [ ! -e $CHANGED ]; then net_revert "Could not join that Wi-Fi network."; stop_all; continue; fi
+		if [ -e $CHANGED ] && [ ! -e $REQ ]; then log "Wi-Fi settings changed"; stop_all; limit=$FAIL_AFTER; continue; fi
+		log "home Wi-Fi unavailable or hotspot requested"; stop_all
+	fi
+	rm -f $REQ; ap_start; end=$(( $(uptime_s) + AP_TIME ))
+	while [ "$(uptime_s)" -lt $end ] || ap_busy; do [ -e $CHANGED ] && break; sleep 3; done
+	limit=$RETRY_TIME; [ -e $CHANGED ] && limit=$FAIL_AFTER
+	log "trying home Wi-Fi again"; stop_all
+done

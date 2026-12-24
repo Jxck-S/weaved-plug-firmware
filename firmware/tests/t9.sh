@@ -1,0 +1,2 @@
+router_up; plug-setwifi "Home Net" "correct horse"; within 80 "online" online
+M=$(pgrep -f /usr/sbin/plug-net | head -1); kill -9 $M; sleep 2; check "manager gone" "[ ! -d /proc/$M ]"; sleep 12; within 80 "recovers after the Wi-Fi manager itself is killed" online; check "manager restarted" "pgrep -f /usr/sbin/plug-net"; check "only one wpa_supplicant on wlan0" "[ \$(ps w | grep -c \"[w]pa_supplicant.*wlan0\") = 1 ]"

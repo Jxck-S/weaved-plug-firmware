@@ -1,0 +1,206 @@
+#!/usr/bin/ucode
+// REST API for the plug. Runs as a CGI under uhttpd: /api/<path>. JSON in, JSON out.
+'use strict';
+import { readfile, writefile, popen, open, stdin, stat, unlink, rename, chmod, mkdir, lsdir } from 'fs';
+import { sha256 } from 'digest';
+
+const D = '/etc/plug/', WEB = D + 'web.json', SESS = '/tmp/plug-sess/', METHOD = getenv('REQUEST_METHOD') || 'GET';
+const PATH = replace(getenv('PATH_INFO') || '/', /\/+$/, ''), IP = getenv('REMOTE_ADDR') || '';
+const SESSION_TTL = 7 * 86400, MAXBODY = 8192, MAXFW = 6 * 1048576, ROUNDS = 1500;
+
+function reply(code, obj, hdr) {
+	const T = { '200': 'OK', '400': 'Bad Request', '401': 'Unauthorized', '403': 'Forbidden', '404': 'Not Found', '405': 'Method Not Allowed', '409': 'Conflict', '413': 'Too Large', '429': 'Too Many Requests', '500': 'Error' };
+	print(`Status: ${code} ${T['' + code]}\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n${hdr || ''}\r\n`, sprintf('%J', obj), '\n');
+	exit(0);
+}
+function fail(code, msg) { reply(code, { error: msg }); }
+function q(s) { return "'" + replace('' + s, /'/g, "'\\''") + "'"; }
+function run(cmd) { let p = popen(cmd, 'r'); if (!p) return ''; let o = p.read('all'); p.close(); return trim(o || ''); }
+function save(path, text) { // write beside, then rename, so a power cut never leaves half a file
+	if (writefile(path + '.new', text) == null || !chmod(path + '.new', 0600) || !rename(path + '.new', path)) fail(500, 'Could not save');
+	system(['sync']);
+}
+function web() { try { return json(readfile(WEB)); } catch (e) { return {}; } }
+function saveweb(w) { save(WEB, sprintf('%J\n', w)); }
+function rnd(n) { let f = open('/dev/urandom', 'r'), b = f.read(n); f.close(); return hexenc(b); }
+function pwhash(pw, salt) { let h = salt + pw; for (let i = 0; i < ROUNDS; i++) h = sha256(h + salt + pw); return h; }
+function str(v, max, what) { if (type(v) != 'string' || length(v) > max || match(v, /[[:cntrl:]]/)) fail(400, 'Invalid ' + what); return v; }
+function shconf(path) { // read NAME='value' files that this program or the build wrote
+	let o = {};
+	for (let l in split(readfile(path) || '', '\n')) {
+		let m = match(l, /^([A-Z_]+)=(.*)$/); if (!m) continue;
+		let v = m[2]; if (substr(v, 0, 1) == "'") v = replace(substr(v, 1, length(v) - 2), "'\\''", "'"); o[m[1]] = v;
+	}
+	return o;
+}
+function toconf(o) { return join('', map(keys(o), k => `${k}=${q(o[k])}\n`)); }
+function ipnum(s) {
+	let m = match(type(s) == 'string' ? s : '', /^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$/); if (!m) return null;
+	let n = 0; for (let i = 1; i < 5; i++) { let b = +m[i]; if (b > 255) return null; n = n * 256 + b; } return n;
+}
+
+const netstate = trim(readfile('/tmp/plug-net.state') || 'starting');
+const hotspot = netstate == 'ap' && substr(IP, 0, 12) == '192.168.252.';
+
+// --- who is asking ---
+let me = null, sessfile = null;
+function auth() {
+	let h = getenv('HTTP_AUTHORIZATION') || '', key = null, m = match(h, /^[Bb]earer +([0-9a-zA-Z_]+)$/);
+	if (m) key = m[1];
+	if (key) {
+		let hk = sha256(key);
+		for (let k in (web().keys || [])) if (k.hash == hk) return { via: 'key', scope: k.scope, id: k.id };
+		return null;
+	}
+	m = match(getenv('HTTP_COOKIE') || '', /(^|; *)plug=([0-9a-f]{64})/);
+	if (!m) return null;
+	sessfile = SESS + sha256(m[2]); let s = readfile(sessfile); if (!s) return null;
+	if (+s < time()) { unlink(sessfile); return null; }
+	return { via: 'session', scope: 'full' };
+}
+me = auth();
+if (me && netstate == 'trial') writefile('/tmp/plug-visited', '1');
+
+// a page on another site must not be able to use the browser's login
+if (METHOD != 'GET' && me?.via != 'key') {
+	let o = getenv('HTTP_ORIGIN'), ct = getenv('CONTENT_TYPE') || '';
+	if (o && o != 'http://' + (getenv('HTTP_HOST') || '')) fail(403, 'Request came from another site');
+	if (!match(ct, /^application\/(json|octet-stream)/)) fail(403, 'Content-Type must be application/json');
+}
+
+let bodycache = null;
+function body() {
+	if (bodycache) return bodycache;
+	let n = +(getenv('CONTENT_LENGTH') || 0); if (n > MAXBODY) fail(413, 'Request too large');
+	let t = '', c; while (length(t) < n && (c = stdin.read(n - length(t)))) t += c;
+	try { bodycache = json(t || '{}'); } catch (e) { fail(400, 'Body is not valid JSON'); }
+	if (type(bodycache) != 'object') fail(400, 'Body must be a JSON object');
+	return bodycache;
+}
+function need(full) { if (!me) fail(401, 'Log in first'); if (full && me.scope != 'full') fail(403, 'This API key may only control the switch'); }
+function relay() { return trim(run('. /usr/sbin/plug-lib; relay_get')) == 'ON' ? 'on' : 'off'; }
+function lock(kind) { // slow down guessing; global, because addresses are cheap to change
+	let f = '/tmp/plug-' + kind, a = split(readfile(f) || '0 0', ' ');
+	return { bad: +a[0], wait: +a[1] - time(), hit: () => { let n = +a[0] + 1; writefile(f, `${n} ${time() + (n >= 5 ? min(300, 15 * (n - 4)) : 0)}`); }, clear: () => unlink(f) };
+}
+function wifi_now() {
+	let l = run('iw dev wlan0 link 2>/dev/null'), a = match(run('ip -4 addr show dev wlan0'), /inet ([0-9.]+)\/([0-9]+)/), g = match(run('ip route show default'), /via ([0-9.]+)/);
+	return { state: netstate, ssid: match(l, /SSID: ([^\n]*)/)?.[1] || '', signal: +(match(l, /signal: (-?[0-9]+)/)?.[1] || 0), ip: a?.[1] || '', prefix: +(a?.[2] || 0), gateway: g?.[1] || '',
+		mac: trim(readfile('/sys/class/net/wlan0/address') || '') };
+}
+
+const R = {};
+R['GET /hello'] = () => reply(200, { name: shconf(D + 'mqtt.conf').DEV_NAME || 'Weaved Plug', setup: hotspot, loggedIn: !!me && me.via == 'session', message: trim(readfile('/tmp/plug-net.msg') || '') });
+R['POST /login'] = () => {
+	let b = body(), w = web(), l = lock('login'); if (l.wait > 0) fail(429, `Too many attempts. Try again in ${l.wait} seconds.`);
+	let u = str(b.user, 64, 'user name'), p = str(b.password, 128, 'password');
+	if (!w.hash || u != w.user || pwhash(p, w.salt) != w.hash) { l.hit(); fail(401, 'Wrong user name or password'); }
+	l.clear(); mkdir(SESS, 0700);
+	for (let f in (lsdir(SESS) || [])) if (+readfile(SESS + f) < time()) unlink(SESS + f);
+	let t = rnd(32); writefile(SESS + sha256(t), '' + (time() + SESSION_TTL));
+	reply(200, { ok: true }, `Set-Cookie: plug=${t}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TTL}\r\n`);
+};
+R['POST /logout'] = () => { if (sessfile) unlink(sessfile); reply(200, { ok: true }, 'Set-Cookie: plug=; Path=/; Max-Age=0\r\n'); };
+R['GET /switch'] = () => { need(); reply(200, { state: relay() }); };
+R['POST /switch'] = () => {
+	need(); let s = body().state; if (type(s) != 'string' || !(s in ['on', 'off', 'toggle'])) fail(400, 'state must be on, off or toggle');
+	system(['/bin/sh', '-c', '. /usr/sbin/plug-lib; relay_set ' + uc(s)]); reply(200, { state: relay() });
+};
+R['GET /status'] = () => {
+	need(); let m = readfile('/proc/meminfo') || '', boot = me.scope == 'full' ? run('fw_printenv -n bootstate 2>/dev/null') : '';
+	let up = int(split(readfile('/proc/uptime') || '0', '.')[0]), ms = split(readfile('/tmp/plug-mqtt.status') || 'off', '\n');
+	let net = null; if (stat(D + 'net.trial')) net = { kind: trim(readfile(D + 'net.trial')), left: max(0, +(readfile('/tmp/plug-net.deadline') || 0) - up) };
+	reply(200, { name: shconf(D + 'mqtt.conf').DEV_NAME || 'Weaved Plug', state: relay(), version: trim(readfile(D + 'version') || ''), uptime: up, memory: { total: +(match(m, /MemTotal: +([0-9]+)/)?.[1] || 0), available: +(match(m, /MemAvailable: +([0-9]+)/)?.[1] || 0) },
+		wifi: wifi_now(), mqtt: { state: ms[0], detail: ms[1] || '' }, netTrial: net, firmwareTrial: boot == '3' ? { left: max(0, +(readfile('/tmp/plug-trial.deadline') || 0) - up) } : null });
+};
+
+function setup_ok() { if (!hotspot) need(true); } // on the setup hotspot its Wi-Fi password is the login
+R['GET /wifi'] = () => {
+	setup_ok(); let n = shconf(D + 'net.conf'), s = match(readfile(D + 'wpa.conf') || '', /ssid=([0-9a-f]+)/);
+	reply(200, { ssid: s ? hexdec(s[1]) : '', mode: n.MODE || 'dhcp', ip: n.IPADDR || '', prefix: +(n.PREFIX || 24), gateway: n.GATEWAY || '', dns: n.DNS || '', now: wifi_now() });
+};
+R['GET /wifi/scan'] = () => {
+	setup_ok(); let out = {}, cur = null;
+	if (netstate != 'ap') system('iw dev wlan0 scan >/tmp/plug-scan.new 2>/dev/null && mv /tmp/plug-scan.new /tmp/plug-scan');
+	else system('iw dev wlan0 scan ap-force >/tmp/plug-scan.new 2>/dev/null && mv /tmp/plug-scan.new /tmp/plug-scan');
+	for (let l in split(readfile('/tmp/plug-scan') || '', '\n')) {
+		let m;
+		if (match(l, /^BSS /)) cur = { ssid: '', signal: -100, secure: false };
+		else if (!cur) continue;
+		else if (m = match(l, /^\tsignal: (-?[0-9]+)/)) cur.signal = +m[1];
+		else if (m = match(l, /^\tSSID: (.*)$/)) { cur.ssid = replace(m[1], /\\x([0-9a-f][0-9a-f])/g, (_, h) => hexdec(h)); if (length(trim(cur.ssid)) && cur.ssid != 'WeavedPlug-Setup' && (!out[cur.ssid] || out[cur.ssid].signal < cur.signal)) out[cur.ssid] = cur; }
+		else if (match(l, /^\t(RSN|WPA):/)) cur.secure = true;
+	}
+	reply(200, { networks: slice(sort(values(out), (a, b) => b.signal - a.signal), 0, 25) });
+};
+R['POST /wifi'] = () => {
+	setup_ok(); if (stat(D + 'net.trial')) fail(409, 'The last network change is still being tested');
+	let b = body(), old = match(readfile(D + 'wpa.conf') || '', /ssid=([0-9a-f]+)/), cur = old ? hexdec(old[1]) : null, n = { MODE: 'dhcp' };
+	let ssid = str(b.ssid, 32, 'network name'), pw = b.password; if (!length(ssid)) fail(400, 'Choose a network');
+	if (b.mode == 'static') {
+		let ip = ipnum(b.ip), gw = ipnum(b.gateway), p = type(b.prefix) == 'int' ? b.prefix : 0;
+		if (ip == null) fail(400, 'IP address is not valid'); if (p < 8 || p > 30) fail(400, 'Subnet must be between /8 and /30'); if (gw == null) fail(400, 'Gateway is not valid');
+		let size = 1 << (32 - p), base = ip - ip % size;
+		if (ip == base || ip == base + size - 1 || ip >= 3758096384 || ip < 16777216 || (ip >= 2130706432 && ip < 2147483648)) fail(400, 'That IP address cannot be used by a device');
+		if (gw - gw % size != base || gw == ip) fail(400, 'The gateway must be a different address in the same subnet');
+		if (length(b.dns || '') && ipnum(b.dns) == null) fail(400, 'DNS server is not valid');
+		n = { MODE: 'static', IPADDR: b.ip, PREFIX: '' + p, GATEWAY: b.gateway, DNS: b.dns || b.gateway };
+	} else if (b.mode != 'dhcp') fail(400, 'mode must be dhcp or static');
+	const change = ssid != cur || length(pw || '') || b.open === true;
+	if (change) {
+		if (b.open === true) pw = ''; else { str(pw, 63, 'password'); if (length(pw) < 8) fail(400, 'Wi-Fi passwords have 8 to 63 characters'); if (match(pw, /[^ -~]/)) fail(400, 'Wi-Fi password has unsupported characters'); }
+	}
+	for (let f in ['wpa.conf', 'net.conf']) { let t = readfile(D + f); if (t != null) save(D + f + '.prev', t); else unlink(D + f + '.prev'); }
+	save(D + 'net.trial', hotspot ? 'setup' : n.MODE == 'static' ? 'visit' : 'auto');
+	save(D + 'net.conf', toconf(n)); writefile('/tmp/plug-net.msg', '');
+	if (change && system(['/usr/sbin/plug-setwifi', ssid, pw], 10000) != 0) { unlink(D + 'net.trial'); for (let f in ['wpa.conf', 'net.conf']) if (stat(D + f + '.prev')) rename(D + f + '.prev', D + f); fail(500, 'Could not save Wi-Fi settings'); }
+	writefile('/tmp/plug-wifi-changed', '');
+	reply(200, { ok: true, confirm: !hotspot && n.MODE == 'static', ip: n.IPADDR || null });
+};
+// answer first, act afterwards: a CGI child must drop stdout or uhttpd keeps waiting for it
+function later(cmd) { system(`(sleep 1; ${cmd}) >/dev/null 2>&1 </dev/null &`); }
+
+R['GET /mqtt'] = () => { need(true); let m = shconf(D + 'mqtt.conf'); reply(200, { enabled: m.MQTT_ENABLED != '0', host: m.MQTT_HOST || '', port: +(m.MQTT_PORT || 1883), user: m.MQTT_USER || '', hasPassword: !!length(m.MQTT_PASS || ''), topic: m.BASE || '', name: m.DEV_NAME || 'Weaved Plug' }); };
+R['POST /mqtt'] = () => {
+	need(true); let b = body(), m = shconf(D + 'mqtt.conf'), h = str(b.host, 253, 'broker address'), t = str(b.topic, 64, 'topic'), nm = str(b.name, 40, 'name');
+	if (b.enabled !== false && !match(h, /^[A-Za-z0-9.-]+$/)) fail(400, 'Broker must be a host name or IP address'); if (substr(h, 0, 1) == '-') fail(400, 'Broker address is not valid');
+	if (type(b.port) != 'int' || b.port < 1 || b.port > 65535) fail(400, 'Port must be between 1 and 65535');
+	if (!match(t, /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/)) fail(400, 'Topic may use letters, numbers, - _ and /'); if (!length(trim(nm)) || match(nm, /["\\]/)) fail(400, 'Name cannot be empty or contain quotes or backslashes');
+	m.MQTT_ENABLED = b.enabled === false ? '0' : '1'; m.MQTT_HOST = h; m.MQTT_PORT = '' + b.port; m.MQTT_USER = str(b.user || '', 128, 'user name'); m.BASE = t; m.DEV_NAME = nm;
+	if (type(b.password) == 'string') m.MQTT_PASS = str(b.password, 128, 'password');
+	save(D + 'mqtt.conf', toconf(m)); writefile('/tmp/plug-mqtt.status', 'connecting\n'); later('/etc/init.d/plug-mqtt restart'); reply(200, { ok: true });
+};
+
+R['GET /keys'] = () => { need(true); reply(200, { keys: map(web().keys || [], k => ({ id: k.id, name: k.name, scope: k.scope, created: k.created })) }); };
+R['POST /keys'] = () => {
+	need(true); if (me.via != 'session') fail(403, 'Log in to manage API keys'); let b = body(), w = web(), n = trim(str(b.name, 40, 'name')); if (!length(n)) fail(400, 'Give the key a name');
+	if (!(b.scope in ['switch', 'full'])) fail(400, 'scope must be switch or full'); w.keys ??= []; if (length(w.keys) >= 10) fail(400, 'Up to 10 keys. Delete one first.');
+	let k = 'plug_' + rnd(24), id = rnd(4); push(w.keys, { id, name: n, scope: b.scope, created: time(), hash: sha256(k) }); saveweb(w); reply(200, { id, key: k });
+};
+R['DELETE /keys'] = () => { need(true); if (me.via != 'session') fail(403, 'Log in to manage API keys'); let w = web(), n = length(w.keys || []); w.keys = filter(w.keys || [], k => k.id != body().id); if (length(w.keys) == n) fail(404, 'No such key'); saveweb(w); reply(200, { ok: true }); };
+R['GET /account'] = () => { need(true); reply(200, { user: web().user || '' }); };
+R['POST /account'] = () => {
+	need(true); if (me.via != 'session') fail(403, 'Log in to change the login'); let b = body(), w = web(), l = lock('login'); if (l.wait > 0) fail(429, `Too many attempts. Try again in ${l.wait} seconds.`);
+	if (pwhash(str(b.current, 128, 'current password'), w.salt) != w.hash) { l.hit(); fail(403, 'Current password is wrong'); }
+	let u = str(b.user, 64, 'user name'), p = str(b.password || '', 128, 'password'); if (!match(u, /^[A-Za-z0-9._@-]+$/)) fail(400, 'User name may use letters, numbers and . _ @ -');
+	w.user = u; if (length(p)) { if (length(p) < 8) fail(400, 'Use at least 8 characters'); w.salt = rnd(16); w.hash = pwhash(p, w.salt); }
+	saveweb(w); l.clear(); for (let f in (lsdir(SESS) || [])) if (SESS + f != sessfile) unlink(SESS + f); reply(200, { ok: true });
+};
+
+R['GET /logs'] = () => { need(true); reply(200, { log: run('logread | tail -n 80') }); };
+R['POST /system/restart'] = () => { need(true); later('sync; reboot'); reply(200, { ok: true }); };
+R['POST /system/hotspot'] = () => { need(true); later('touch /tmp/plug-ap-request'); reply(200, { ok: true }); };
+R['POST /system/reset'] = () => { need(true); if (body().confirm != 'RESET') fail(400, 'Send {"confirm":"RESET"}'); later('plug-reset'); reply(200, { ok: true }); };
+R['POST /system/keep'] = () => { need(true); let o = run('plug-confirm 2>&1; echo "rc=$?"'); if (index(o, 'rc=0') < 0) fail(500, 'Could not save the boot setting'); reply(200, { ok: true }); };
+R['POST /system/update'] = () => {
+	need(true); let n = +(getenv('CONTENT_LENGTH') || 0), got = 0, c, F = '/tmp/fw.bin'; if (n < 1048576) fail(400, 'That is not a firmware file'); if (n > MAXFW) fail(413, 'That file is too large for the plug');
+	if (stat('/tmp/plug-updating')) fail(409, 'An update is already running');
+	unlink(F); let f = open(F, 'w', 0600); while (got < n && (c = stdin.read(min(32768, n - got)))) { if (f.write(c) != length(c)) { f.close(); unlink(F); fail(500, 'Not enough memory for the file'); } got += length(c); } f.close();
+	if (got != n) { unlink(F); fail(400, 'The upload was cut short'); }
+	let o = run('plug-update check /tmp/fw.bin 2>&1; echo "rc=$?"'); if (index(o, 'rc=0') < 0) { unlink(F); fail(400, trim(split(o, '\n')[0]) || 'The file failed its checks'); }
+	later('plug-update apply /tmp/fw.bin'); reply(200, { ok: true });
+};
+
+const h = R[METHOD + ' ' + PATH];
+if (!h) { for (let k in R) if (split(k, ' ')[1] == PATH) fail(405, 'Method not allowed'); fail(404, 'No such endpoint'); }
+try { h(); } catch (e) { system(['logger', '-t', 'plug-api', `${METHOD} ${PATH}: ${e.message}`]); fail(500, 'Internal error'); }

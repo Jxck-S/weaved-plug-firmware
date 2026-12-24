@@ -1,0 +1,59 @@
+#!/bin/sh
+# MQTT bridge with Home Assistant discovery; also saves the relay state for the next boot.
+. /usr/sbin/plug-lib
+. /etc/plug/mqtt.conf
+STATUS=/tmp/plug-mqtt.status
+AGAIN=/tmp/plug-mqtt.again   # an announcement failed; watch_relay repeats it
+st() { # leftovers of a stopped instance must not overwrite the new one's status
+	[ -z "$STOPPING" ] && kill -0 $$ 2>/dev/null || return 0; printf '%s\n%s\n' "$1" "$2" > $STATUS.new; mv $STATUS.new $STATUS; }
+AVAIL=$BASE/availability; STATE=$BASE/state; CMD=$BASE/set; DISC=homeassistant/switch/$NODE/config
+SUBPID=/var/run/plug-sub.pid
+[ -n "$MQTT_USER" ] && set -- -u "$MQTT_USER" -P "$MQTT_PASS"
+pub() { # with MQTT off this only pretends, so the relay state is still saved
+	[ "$MQTT_ENABLED" = 0 ] && return 0
+	if [ -n "$MQTT_USER" ]; then tmo 10 mosquitto_pub -h "$MQTT_HOST" -p "${MQTT_PORT:-1883}" -u "$MQTT_USER" -P "$MQTT_PASS" -q 1 -r -t "$1" -m "$2" 2>/tmp/plug-mqtt.err
+	else tmo 10 mosquitto_pub -h "$MQTT_HOST" -p "${MQTT_PORT:-1883}" -q 1 -r -t "$1" -m "$2" 2>/tmp/plug-mqtt.err; fi && st connected || { st error "$(head -n 1 /tmp/plug-mqtt.err | tr -d '\042\134' | cut -c1-120)"; return 1; }
+}
+announce() {
+	rm -f $AGAIN; announce_now && return 0; touch $AGAIN; return 1
+}
+announce_now() {
+	pub "$DISC" "{\"name\":null,\"unique_id\":\"$NODE\",\"default_entity_id\":\"$ENTITY\",\"command_topic\":\"$CMD\",\"state_topic\":\"$STATE\",\"availability_topic\":\"$AVAIL\",\"device_class\":\"outlet\",\"qos\":1,\"device\":{\"identifiers\":[\"$NODE\"],\"name\":\"${DEV_NAME:-Weaved Plug}\",\"manufacturer\":\"Weaved\",\"model\":\"Smart Plug (RT5350)\",\"sw_version\":\"$(cat /etc/plug/version)\"}}" &&
+	pub "$STATE" "$(relay_get)" && pub "$AVAIL" online
+}
+watch_relay() {
+	local last="" saved="" seen="" since=0 n=0 cur now
+	[ -f $STATE_FILE ] && read -r saved < $STATE_FILE
+	while :; do
+		cur=$(relay_get); now=$(uptime_s)
+		# save first, and never wait for the broker to do it; 5 s settling time limits flash wear
+		[ "$cur" != "$seen" ] && { seen=$cur; since=$now; }
+		[ -n "$cur" ] && [ "$cur" != "$saved" ] && [ $((now - since)) -ge 5 ] &&
+			echo "$cur" > $STATE_FILE.new && mv $STATE_FILE.new $STATE_FILE && saved=$cur
+		if [ "$cur" != "$last" ]; then pub "$STATE" "$cur" && last=$cur
+		elif [ $n -ge $REANNOUNCE ] || { [ -e $AGAIN ] && [ $n -ge 10 ]; }; then n=0; announce; fi
+		n=$((n+1)); sleep 1
+	done
+}
+listen() {
+	[ "$MQTT_ENABLED" = 0 ] && { st off; return; }
+	while :; do
+		(sleep 3; announce) &
+		mosquitto_sub -h "$MQTT_HOST" -p "$MQTT_PORT" "$@" -i "$NODE" -k 30 -q 1 -v \
+			--will-topic "$AVAIL" --will-payload offline --will-retain --will-qos 1 \
+			-t "$CMD" -t "$AVAIL" -t homeassistant/status 2>/dev/null |
+		while read -r topic msg; do
+			case "$topic" in
+			"$CMD") case "$msg" in ON|OFF) relay_set "$msg"; pub "$STATE" "$(relay_get)" ;; esac ;;
+			"$AVAIL") [ "$msg" = offline ] && announce ;;
+			homeassistant/status) [ "$msg" = online ] && { sleep 2; announce; } ;;
+			esac
+		done
+		sleep 10
+	done
+}
+cleanup() { trap - TERM INT; STOPPING=1; kill $W $L 2>/dev/null; killall mosquitto_sub 2>/dev/null; pub "$AVAIL" offline; exit 0; }
+trap cleanup TERM INT
+watch_relay & W=$!
+listen "$@" & L=$!
+wait

@@ -1,0 +1,6 @@
+/etc/plug/wpa.conf
+/etc/plug/net.conf
+/etc/plug/mqtt.conf
+/etc/plug/ap.conf
+/etc/plug/web.json
+/etc/plug/relay.state

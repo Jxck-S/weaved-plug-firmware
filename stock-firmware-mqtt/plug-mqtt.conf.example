@@ -1,0 +1,7 @@
+MQTT_HOST=192.0.2.10
+MQTT_PORT=1883
+MQTT_USER=plug
+MQTT_PASS=change-me
+NODE=weaved_plug_1
+BASE=weaved_plug_1
+ENTITY=switch.weaved_plug

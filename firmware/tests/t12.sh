@@ -1,0 +1,5 @@
+modprobe block2mtd 2>/dev/null || insmod block2mtd; for d in sdc sdd; do echo "/dev/$d,65536" > /sys/module/block2mtd/parameters/block2mtd; done; cat /proc/mtd; mkdir -p /tmp/a /tmp/d
+L(){ (cd $1; find . -type f | sort | while read -r f; do md5sum "$f"; done; find . -type l | sort); }
+mount -t jffs2 /dev/mtdblock0 /tmp/a; check "backup settings mount as they are" 'mount | grep -q /tmp/a'; L /tmp/a > /tmp/la; echo "files: $(wc -l < /tmp/la)"; check "Wi-Fi settings are in there" 'find /tmp/a -name wireless | grep -q .'
+mount -t jffs2 /dev/mtdblock1 /tmp/d; check "moved settings mount with slot B filled" 'mount | grep -q /tmp/d'; L /tmp/d > /tmp/ld; check "every file identical after the move" 'cmp /tmp/la /tmp/ld'
+head -c 1500000 /dev/urandom > /tmp/x; cp /tmp/x /tmp/d/x; sync; umount /tmp/d; mount -t jffs2 /dev/mtdblock1 /tmp/d; check "still writable, and survives a remount" 'cmp /tmp/x /tmp/d/x'; rm /tmp/d/x; L /tmp/d > /tmp/ld; check "settings still identical" 'cmp /tmp/la /tmp/ld'; dmesg | grep -i jffs2 | tail -8
