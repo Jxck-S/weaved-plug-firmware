@@ -4,6 +4,10 @@ The Weaved Smart Plug is a 2015 Wi-Fi plug whose cloud service is gone. This rep
 
 > **Status:** version 0.2.2 runs on one real plug. This is a hobby project. Flashing can leave the plug unusable, and the plug switches mains voltage: never open it or connect a serial adapter while it is in the wall.
 
+![The original 2015 web page beside this project's web page, showing the switch and Wi-Fi screens](references/images/web-ui-old-vs-new.png)
+
+*Left: Weaved's original page, run from its archived source with sample data. Right: this firmware, running in the emulator.*
+
 ## What's here
 
 | Folder | Contents |
