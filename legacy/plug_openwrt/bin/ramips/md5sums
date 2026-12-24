@@ -1,0 +1,11 @@
+0050d64fb3c46f7ba7f479955148f096 *openwrt-ramips-rt305x-root.squashfs
+11c1b0ab0d825754e08a1c861b3fdcbe *openwrt-ramips-rt305x-uImage-initramfs.bin
+a3ccabf6c5626c4aa4b41245926ac8a5 *openwrt-ramips-rt305x-uImage.bin
+dad78aa3eede43c6074bb79a19317f34 *openwrt-ramips-rt305x-vmlinux-initramfs.bin
+0cb5eb430b60c3a990dd15e469788665 *openwrt-ramips-rt305x-vmlinux-initramfs.elf
+4f7848ce21cc61acae8e3003c7e4aaaa *openwrt-ramips-rt305x-vmlinux.bin
+78a04975e8144cae13337ea34b3e95c9 *openwrt-ramips-rt305x-vmlinux.elf
+2ba75746b27c72f7950faca2a27fa2f2 *openwrt-ramips-rt305x-weavedsmartplug-initramfs-uImage.bin
+dfc1db1371cfdf638049ad1b6ea7a4f6 *openwrt-ramips-rt305x-weavedsmartplug-squashfs-sysupgrade.bin
+d4331a0edb94cccda1839af7f45d017f *plug-upgrade.bin
+4a8ff6d49c933654c0f0517fc0e3b305 *plug-upgrade.md5

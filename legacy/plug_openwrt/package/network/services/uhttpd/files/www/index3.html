@@ -1,0 +1,416 @@
+<html>
+	<head>
+        <meta charset="UTF-8" />
+        <title>Weaved Smart Plug Control</title>
+	<!-- Changed by: , 03-Apr-2015 -->
+		<style>
+			#logo {
+				position: Absolute;
+				width: 100%;
+				bottom: 0px;
+			}
+			img {
+			    height: 25px;
+				width: 90px;
+			}
+			#logo2 {
+				position: fixed;
+				width: 100%;
+				bottom: 0px;
+			}
+				
+		</style>
+	<link rel="stylesheet" href="weavedSP-0.3/themes/css/innsbruck.css" data-jqt-theme>
+        <script src="weavedSP-0.3/zepto.min.js" type="text/javascript" charset="utf-8"></script>
+        <script src="weavedSP-0.3/jqt.min.js" type="text/javascript" charset="utf-8"></script>
+  
+        <script type="text/javascript" charset="utf-8">
+            var jQT = new $.jQT();
+
+            // Some sample Javascript functions:
+            $(function(){
+                // Orientation callback event
+                $('#jqt').bind('turn', function(e, data){
+                    $('#orient').html('Orientation: ' + data.orientation);
+                });
+                
+            });
+			
+			
+        </script>
+	<script src="weavedSP-0.3/jquery.min.js"></script>
+	<script>
+		$(document).ready(function() {
+				$("#advanced_ops").hide();
+				$("#myCheckbox1").click(function(event) {
+					if ($('#myCheckbox1').is(":checked"))
+					{
+						var request = $.ajax({
+						     url: "/cgi-bin/devOn.sh",
+						     type: "POST",
+						});
+						request.done(function(msg) {
+						});
+						$('#dev_stat').text("ON");
+						  
+					} else {
+						var request = $.ajax({
+						    url: "/cgi-bin/devOff.sh",
+						    type: "POST",
+						});
+						request.done(function(msg) {
+						});
+						$('#dev_stat').text("OFF");
+					}
+				});
+				
+
+				$('input[type="checkbox"]').click(function(){
+					if($(this).prop("checked") == true){
+						 $("#advanced_ops").show();
+						 $("#logo2").hide();
+					}
+					else if($(this).prop("checked") == false){
+						 $("#logo2").show();
+						$("#advanced_ops").hide();
+					}
+				});
+				
+				$('#connect').click(function(event){
+					var ssid = $('#wifi_name').val();
+					var pswd = $('#wifi_pass').val();
+					var enctype = checkEncryptionType($('#wifi_enctype').val());
+					var url_conf;
+					if (!ssid && !getSSID()) {
+						alert("Please enter network name");
+						return;
+					}
+					if (!ssid)
+					  ssid = getSSID();
+					if(ssid === ''|| pswd === '') {
+						alert("Please enter network name and password");
+						return;
+					}
+						
+					if($('#advanced').prop('checked')) {
+						   var static = $('#static_ip').val();
+						   var gateway = $('#gateway_ip').val();
+
+						   if (!static || !gateway) {
+						       alert("Please enter IP and gateway");
+						       return;
+						   }
+						   if (static.search(/^\d{1,3}.\d{1,3}\.\d{1,3}\.\d{1,3}$/) == -1) {
+						       alert("IP must have 4 numeric parts, each separated by .");
+						       return;
+						   }
+						   if (gateway.search(/^\d{1,3}.\d{1,3}\.\d{1,3}\.\d{1,3}$/) == -1) {
+						       alert("Gateway must have 4 numeric parts, each separated by .");
+						       return;
+						   }
+						   
+						   url_conf = "/cgi-bin/wifi_config_static.sh?ssid="+ssid+"&password="+pswd+"&enctype="+enctype+"&static="+static+"&gateway="+gateway;
+					} else {
+						     url_conf = "/cgi-bin/wifi_configure.sh?name="+ssid+"&password="+pswd+"&enctype="+enctype;
+					}
+					
+						var request = $.ajax({
+						    url: url_conf,
+						    type: "POST",
+						});
+						request.done(function(msg) {
+
+						     /* Delay until device bg commands/tests complete */
+						     setTimeout(function() {
+						       getIP();
+						       $('#wifi_pass').val("");
+	  				  	       $('#connect').text('Connect');
+						       clearLoadingAnim();
+						     }, 30000);
+						});	
+
+						/* Indicate error if connection failed */
+						request.fail(function(xhr, textStatus, error) {
+						     $('#connect').text('Network error...check 1) WiFi connection, and 2) Network settings');
+						     clearLoadingAnim();
+						});
+
+						/* Clear status info */
+						clearState();
+						$('#connect').text('Please wait (may take up to 1 minute)...');
+						setLoadingAnim();
+				});
+
+				$('#survey').click(function(){
+				  clearElt('wifi_name_list');
+				  clearElt('wifi_enctype_list');
+
+				  /* Transition into SSID-list selection mode */
+				  hideCustomSSID();
+				  showSSIDs();
+				  scanSSIDs(function(obj) {
+				    var arr;
+
+				    createSelect('wifi_name_list', 'wifi_name');
+				    arr = listSSIDs(obj);
+				    createOptions('wifi_name', arr);
+
+				    createSelect('wifi_enctype_list', 'wifi_enctype');
+				    createOptions('wifi_enctype', ['None', 'WPA', 'WPA2']);
+
+				    changeEncryptionSetting();
+				    $('#wifi_name').change(function() {
+				      changeEncryptionSetting();
+				    });
+
+				  });
+				});
+
+				
+
+				function changeEncryptionSetting() {
+				    var i, ent, ssid, enctype, encval = 'None';
+
+				    ssid = getSSID();
+				    for (i in g_ssid) {
+				        ent = g_ssid[i];
+				        if (ent.ssid == ssid) {
+					  enctype = ent.enctype;
+					  if (enctype == 'WPA' || enctype == 'WPA2')
+					    encval = enctype;
+					  setSelect('wifi_enctype', encval);
+					  break;
+					}
+				    }
+				};
+				function checkEncryptionType(val) {
+				        if (val != 'None' && val != 'WPA' && val != 'WPA2')
+					  val = '';
+					return val;
+				};
+
+				function clearElt(id) {
+				  $('#' + id).empty();
+				};
+
+				function clearOptions(id) {
+				  $('#' + id).empty();
+				};
+				function createOptions(id, arr) {
+				  while (arr.length > 0) {
+	                            var str = arr.shift();
+				    $('#' + id).append("<option value=\"" + str + "\">" + str + "</option>");
+				  }
+				};
+				function createSelect(id, selid) {
+				  $('#' + id).append("<select id='" + selid + "'></select>");
+				};
+
+				function clearLoadingAnim() {
+				  $('#loading').css('display', 'none');
+				};
+
+				function clearState() {
+				       	$('#ntw_mode').text("AP");
+				      	$('#slideup_network').text("AP");
+					$('#rename').html('');
+				};
+
+				function getIP() {
+					 var request = $.ajax({
+					 	 url: "/cgi-bin/ip.sh",
+					 	 type: "POST",
+					 });
+					 request.done(function(msg) {
+					  	//alert(msg);
+					        if(msg === "") {
+						        clearState();
+					        }
+					        else {
+					        	$('#rename').text(msg);
+					        	getNetworkMode();
+					        }
+					 });
+					 /* Clear settings if connection failed */
+					 request.fail(function(xhr, textStatus, error) {
+					         clearState();
+					 });
+				};
+				
+				function getDeviceStatus(){
+					var request = $.ajax({
+						url: "/cgi-bin/devStat.sh",
+						type: "POST",
+					});
+					request.done(function(msg) {
+						if(msg[0] === "1") {
+							 $('#myCheckbox1').prop("checked", true);
+							 $('#dev_stat').text("ON");
+						} else {
+							$('#myCheckbox1').prop("checked", false);
+							$('#dev_stat').text("OFF");
+						}
+					});
+				}
+				
+				function getNetworkMode() {
+					var request = $.ajax({
+						url: "/cgi-bin/ssid.sh",
+						 type: "POST",
+					 });
+					  request.done(function(msg) {
+					  	 var m = msg.match(/"(.*?)"/);
+					  	 if(m[1]==="") {
+					  	 	//alert("AP");
+					  	 	$('#ntw_mode').text("AP");
+					  	 	$('#slideup_network').text("AP");
+					  	  } else {
+					  	  	//alert(m[1]);
+					  	  	$('#ntw_mode').text(m[1]);
+					  	  	$('#slideup_network').text(m[1]);
+					  	  }
+					 });
+				}
+
+				function getSSID() {
+				  if ($('#wifi_custom_name').css('display').toLowerCase() != 'none')
+				    return $('#wifi_custom_name').val();
+				  else
+				    return $('#wifi_name option:selected').val();
+				};
+
+				function hideCustomSSID() {
+				  $('#wifi_custom_name').hide();
+				};
+				function showCustomSSID() {
+				  $('#wifi_custom_name').show();
+				};
+
+				function hideSSIDs() {
+				 $('#wifi_name_list').hide();
+				};
+				function showSSIDs() {
+				 $('#wifi_name_list').show();
+				};
+				function listSSIDs(obj) {
+				  var i, ent, oarr;
+				  g_ssid = obj;
+				  
+				  oarr = new Array();
+				  for (i in obj) {
+				    ent = obj[i];
+				    ssid = ent['ssid'];
+				    if (ssid)
+				      oarr.push(ssid);
+				  }
+				  return oarr;
+				};
+				function scanSSIDs(cb) {
+					var request = $.ajax({
+						url: "/cgi-bin/ssid_list.sh",
+						type: "POST",
+					 });
+					 request.done(function(obj) {
+					   $('#loading').css('display', 'none');
+					   if (cb)
+					     cb(obj);
+					 });
+					 request.fail(function(xhr, status, error) {
+					   $('#loading').css('display', 'none');
+					 });
+					 $('#loading').css('display', 'block');
+					 
+				};
+
+				function setLoadingAnim() {
+				  $('#loading').css('display', 'block');
+				};
+
+				function setSelect(id, val) {
+				  $('#' + id).val(val);
+				};
+				
+						  
+				/* Start in SSID-custom selection mode */
+				hideSSIDs();
+				createSelect('wifi_enctype_list', 'wifi_enctype');
+				createOptions('wifi_enctype', ['None', 'WPA', 'WPA2']);
+
+				clearLoadingAnim();
+				getDeviceStatus();
+				getIP();
+			});
+			
+	</script>
+		
+    </head>
+	<body>
+		<div id="jqt">
+			<div id="home" class="current">
+			<div class="toolbar">
+					<img src="weavedSP-0.3/themes/img/photo.jpg"/>
+                    			<h1>Weaved IoT Kit<br>Smart Plug</h1>
+				</div>
+				<ul>
+					<li> Device <input id="myCheckbox1" type="checkbox" class="toggle"/></li>
+					<li> Status <small id="dev_stat">OFF</small></li>
+				</ul>
+				<ul>
+					<li class="arrow"><a href="#buttons">Network <small id="ntw_mode">AP</small></a></li>
+				</ul>
+				<div id="logo">
+					<div class="info">
+						<img src="weavedSP-0.3/weaved.png" />
+					</div>
+				</div>
+			</div>
+			
+			<div id="buttons">
+                <div class="toolbar">
+                    		<h1>Network<br><p id="rename"></p></h1>
+                    			<a class="button slideup" id="slideup_network">AP</a>
+					<a href="#" class="back">Home</a>
+				</div>
+				<div style="margin-top: 0px;" >
+                    			<a href="#" class="whiteButton" id="survey">Show Active Networks (SSIDs)</a>
+				</div>
+				
+
+				<ul>
+				  <li id="wifi_custom_name_list">
+				    <input type="text"  placeholder="Enter Network Name" id="wifi_custom_name"; />
+				  </li>
+				  <li id="wifi_name_list">Select Network Name (SSID)
+				    <select id="wifi_name">
+				    </select>
+				  </li>
+				  <li><input type="password" placeholder="Enter Network Password" id="wifi_pass" /></li>
+				  <li id="wifi_enctype_list">
+				    <select id="wifi_enctype">
+				    </select>
+				  </li>
+				</ul>
+
+				<ul>
+					<li><input type="checkbox" id="advanced" value="punch" title="Use Static IP" /></li>
+					<div id="advanced_ops">
+						<li><input type="text" placeholder="IP eg: 192.168.0.10" id="static_ip" /></li>
+						<li><input type="text" placeholder="Gateway eg: 192.168.0.1" id="gateway_ip" /></li>
+					</div>
+				</ul>
+				
+				<div style="margin-top: 0px;" >
+                    			<a href="#" class="whiteButton" id="connect">Connect</a>
+				</div>
+				<div id="logo2">
+					<div class="info">
+						<img src="weavedSP-0.3/weaved.png" />
+					</div>
+				</div>
+            </div>
+			<div id="loading" align='center' style='position:absolute;background:transparent;top:100px;z-index:999;'>
+			  <img id='loading_image' src='mozilla_blu.gif' style='height:32px;width:32px;' />
+			</div>
+		</div>
+	</body>
+</html>

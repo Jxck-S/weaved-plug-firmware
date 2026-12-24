@@ -1,0 +1,46 @@
+#!/bin/sh
+#
+# Compand Line Remote Firmware Upgrader
+#
+# Usage:  remote_upgrade URL
+#
+# Copyright 2015 Weaved. All Rights Reserved.
+#
+
+# Globals
+TMP_FILE_BIN=/tmp/weaved-upgrade.bin
+TMP_FILE_MD5=/tmp/weaved-upgrade.md5
+TMP_FILE_CURL=/tmp/weaved-upgrade.tmp
+TMP_FILE_MTD=/tmp/weaved-upgrade.mtd
+
+url=$1    
+   
+binf=$(echo $url | sed -r -e 's/^(http[s]*:\/\/.*)\.bin$/\1/')
+    
+md5f="${binf}.md5"                                                                      
+                                                                                            
+$(rm $TMP_FILE_BIN)                                                                     
+$(rm $TMP_FILE_MD5)                                                                     
+$(rm $TMP_FILE_CURL)                                                                    
+                                                                                            
+$(curl -v -m 60 -S -X GET $url > $TMP_FILE_BIN 2>$TMP_FILE_CURL)                        
+$(rm $TMP_FILE_CURL)                                                                    
+                                                                                            
+$(curl -v -m 60 -S -X GET $md5f > $TMP_FILE_MD5 2>$TMP_FILE_CURL)                       
+                                                                                          
+md5_sent=$(cat $TMP_FILE_MD5 | sed -r -e 's/([0-9a-f]+).*/\1/')                         
+md5_comp=$(md5sum $TMP_FILE_BIN | sed -r -e 's/([0-9a-f]+).*/\1/')                      
+if [ "$md5_sent" = "$md5_comp" ] 
+then
+                                                                
+    # WARNING: do not power cycle during Flash programming                          
+    # or device may become inoperable without serial debug port                      
+    res="$(mtd -q write $TMP_FILE_BIN firmware 2>$TMP_FILE_MTD)"                  
+    out=$(cat $TMP_FILE_MTD)
+    echo "[OK] Finished: \n$out\n"
+    echo "issue /sbin/reboot to finish upgrade"
+
+else
+    echo "[ERROR] Invalid MD5 checksum.  Firmware $url is corrupt or not in right format"
+fi
+

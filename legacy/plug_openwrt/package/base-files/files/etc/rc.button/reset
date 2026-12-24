@@ -1,0 +1,45 @@
+#!/bin/sh
+
+. /lib/functions.sh
+. /lib/functions/weavediot.sh
+
+start_reset_watch() {
+    reset_watch.sh 10 &
+}
+
+kill_reset_watch() {
+	pnum=`ps | fgrep reset_watch.sh | sed -n '1p' | sed -r -e 's/[\t ]*([^ ]+).*/\1/'`
+	[ ! "$pnum" ] || kill $pnum
+}
+
+if [ "${ACTION}" = "pressed" ]
+then
+    start_reset_watch
+else
+    kill_reset_watch
+fi
+
+[ "${ACTION}" = "released" ] || exit 0
+
+
+logger "$BUTTON pressed for $SEEN seconds"
+
+if [ "$SEEN" -lt 1 ]
+then
+	val=`weavediot_relay_get`
+	if [ $val = 0 ]
+	then
+	    weavediot_relay_on
+	    weavediot_led_on $WEAVEDIOT_LED_BLUE2
+	else
+	    weavediot_relay_off
+	    weavediot_led_off $WEAVEDIOT_LED_BLUE2
+	fi
+	#echo "REBOOT" > /dev/console
+	#sync
+	#reboot
+elif [ "$SEEN" -gt 10 ]
+then
+	echo "FACTORY RESET" > /dev/console
+	jffs2reset -y && reboot &
+fi

@@ -1,0 +1,2 @@
+"WeavedPlug SSH" _ssh._tcp. local 22 "WeavedPlug SSH server"
+"WeavedPlug http" _http._tcp. local 80 "WeavedPlug HTTP"

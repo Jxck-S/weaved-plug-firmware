@@ -1,0 +1,619 @@
+#!/bin/sh
+#
+# cgi-bin URI query (GET, POST) processor
+#
+# TBD:
+# - local Authentication (uhttpd only has Basic Auth)
+# - what is device id and how/where is it stored?
+# - messages()?
+# - check "Accept" http header (for "UNSUPPORTED_RETURN_TYPE" error)
+# - add /v1/device/provision GET
+#
+# Copyright 2015 Weaved. All Rights Reserved.
+#
+
+. /usr/share/libubox/jshn.sh
+. /lib/functions/weavediot.sh
+
+
+# Response codes / error codes
+SUCCESS=0
+UNSUPPORTED_HTTP_METHOD=1
+UNSUPPORTED_RETURN_TYPE=2
+UNKNOWN_PROPERTY=3
+MISSING_PROPERTY=4
+INVALID_PROPERTY_VALUE=5
+MESSAGE_PARSE_ERROR=6
+DATABASE_FAILURE=7
+UNKNOWN_ERROR=8
+IO_ERROR=9
+
+# Globals
+TMP_FILE_BIN=/tmp/weaved-upgrade.bin
+TMP_FILE_MD5=/tmp/weaved-upgrade.md5
+TMP_FILE_CURL=/tmp/weaved-upgrade.tmp
+TMP_FILE_MTD=/tmp/weaved-upgrade.mtd
+
+
+#
+# API - Device
+#
+description()
+{
+    check_http_method_get
+
+    name=`cat /tmp/sysinfo/model`
+    json_send_res_string $SUCCESS name "$name"
+}
+
+messages()
+{
+    check_http_method_post
+
+    get_uri_body
+    json_load "$g_uri_body"
+    json_get_vars "id" "url"
+    #
+    json_get_keys g_api_keys
+    json_close_object
+
+    # TBD
+
+}
+
+property()
+{
+    if [ "$g_uri_method" = "GET" ]
+    then
+	get_uri_args || do_error $MISSING_PROPERTY "Invalid args"
+
+	# Get value of 'property'
+	p=$g_uri_value_property
+	[ "$p" ] || [ "$p" != "" ] do_error $MISSING_PROPERTY "No property specified"
+
+	[ "${p%%[0-9]*}" = "led" ] && {
+	    lnum="${p#led}"
+	    p='led'
+	}
+
+	case $p in
+	led)
+	    [ $lnum -ge 0 ] || 
+		do_error $INVALID_PROPERTY_VALUE "Led number must be greater than 0"
+	    [ $lnum -le 32 ] ||
+		do_error $INVALID_PROPERTY_VALUE "Led number must be less than 32"
+
+	    value=$(weavediot_led_get $lnum)
+	    ;;
+	relay)
+	    value=$(weavediot_relay_get)
+	    ;;
+	    *)
+	    do_error $UNKNOWN_PROPERTY "Unknown property"
+	    value=-1
+	    ;;
+	esac
+
+	json_send_res_int 0 $p $value
+
+    else
+	get_uri_body
+	json_load "$g_uri_body"
+	json_get_vars "id" "property" "pvalue"
+	json_close_object
+	p=$property
+
+	[ "$p" ] || [ "$p" != "" ] do_error $MISSING_PROPERTY "No property specified"
+
+	[ "${p%%[0-9]*}" = "led" ] && {
+	    lnum="${p#led}"
+	    p='led'
+	}
+
+	case $p in
+	led)
+	    [ $lnum -ge 0 ] || 
+		do_error $INVALID_PROPERTY_VALUE "Led number must be greater than 0"
+	    [ $lnum -le 32 ] ||
+		do_error $INVALID_PROPERTY_VALUE "Led number must be less than 32"
+
+	    [ $pvalue -eq 0 ] || [ $pvalue -eq 1 ] || do_error $INVALID_PROPERTY_VALUE "Value must be 0 or 1"
+	    [ $pvalue -eq 0 ] && weavediot_led_off $lnum
+	    [ $pvalue -eq 1 ] && weavediot_led_on $lnum
+	    ;;
+	relay)
+	    [ $pvalue -eq 0 ] || [ $pvalue -eq 1 ] || do_error $INVALID_PROPERTY_VALUE "Value must be 0 or 1"
+	    [ $pvalue -eq 0 ] && weavediot_relay_off
+	    [ $pvalue -eq 1 ] && weavediot_relay_on
+	    ;;
+	    *)
+	    do_error $UNKNOWN_PROPERTY "Unknown property"
+	    ;;
+	esac
+
+	json_send_ok
+    fi
+}
+
+provision()
+{
+    check_http_method_post
+
+    get_uri_body
+    json_load "$g_uri_body"
+    json_get_vars "id" "ssid" "key" "ip" "gw" "enctype"
+    json_close_object
+
+    ret=`./cgi-bin/uci_wifi_connect_static.sh $ssid $key "$ip" "$gw" $enctype`
+    sret=`echo $ret | sed -r -e 's/[^<]*<(.*)>.*/\1/'`
+
+    json_init
+    [ "$sret" = "" ] || {
+	json_add_int res $MISSING_PROPERTY
+	json_add_string errstr "$sret"
+    }
+    [ "$sret" != "" ] || {
+	json_add_int res $SUCCESS
+    }
+    json_close_object
+    MSG=`json_dump`
+    echo "$MSG"
+}
+
+query()
+{
+    check_http_method_get
+
+    dt=`eval date`
+    tz=`cat /etc/TZ`
+
+    json_init
+    json_add_string time "$dt"
+    json_add_string timezone "$tz"
+    json_close_object
+    MSG=`json_dump`
+    echo "$MSG"
+}
+
+reboot()
+{
+    check_http_method_post
+
+    json_send_ok || do_error $UNKNOWN_ERROR "JSON error"
+
+    weavediot_reboot
+    # System reboot; function return not guaranteed
+}
+
+reset()
+{
+    check_http_method_post
+
+    json_send_ok || do_error $UNKNOWN_ERROR "JSON error"
+
+    weavediot_reset_factory
+    # System factory reset; function return not guaranteed
+}
+
+upgrade()
+{
+    check_http_method_post
+
+    get_uri_body
+    json_load "$g_uri_body"
+    json_get_vars "id" "url"
+    #
+    json_close_object
+
+    # Check URI
+    [ "$url" ] || [ "$url" != "" ] do_error $MISSING_PROPERTY "No property specified"
+
+    binf=$(echo $url | sed -r -e 's/^(http[s]*:\/\/.*)\.bin$/\1/')
+    [ "$binf" != "" ] || do_error $INVALID_PROPERTY_VALUE "Bad URL"
+
+    md5f="${binf}.md5"
+
+    $(rm $TMP_FILE_BIN)
+    $(rm $TMP_FILE_MD5)
+    $(rm $TMP_FILE_CURL)
+
+    $(curl -v -m 60 -S -X GET $url > $TMP_FILE_BIN 2>$TMP_FILE_CURL)
+    check_curl $url $TMP_FILE_CURL
+    $(rm $TMP_FILE_CURL)
+
+    $(curl -v -m 60 -S -X GET $md5f > $TMP_FILE_MD5 2>$TMP_FILE_CURL)
+    check_curl $md5f $TMP_FILE_CURL
+
+    md5_sent=$(cat $TMP_FILE_MD5 | sed -r -e 's/([0-9a-f]+).*/\1/')
+    md5_comp=$(md5sum $TMP_FILE_BIN | sed -r -e 's/([0-9a-f]+).*/\1/')
+    [ "$md5_sent" = "$md5_comp" ] || do_error $INVALID_PROPERTY_VALUE "Invalid MD5 checksum"
+
+    # N.B. send response before issuing sysupgrade
+    json_send_res_string $SUCCESS "status" "Installing firmware upgrade..."
+
+    # WARNING: do not power cycle during Flash programming
+    # or device may become inoperable without serial debug port
+    res="$(sysupgrade -v $TMP_FILE_BIN 1>$TMP_FILE_MTD)"
+    # N.B. sysupgrade kills uhttpd so will never get here...
+    out=$(cat $TMP_FILE_MTD)
+}
+
+
+
+
+#
+# API utilities
+
+# CORS/headers
+# N.B. Origin header not reliably available
+check_cors()
+{
+    if [ ! "$HTTP_ORIGIN" ]
+    then
+	origin="`echo $HTTP_REFERER | sed -r 's|^(.*)//([^/]+)[/]*.*|\1//\2|'`"
+    else
+	origin="$HTTP_ORIGIN"
+    fi
+    if [ "$REQUEST_METHOD" = "OPTIONS" ]
+    then
+	    echo "Access-Control-Allow-Origin: $origin"
+	    echo "Access-Control-Allow-Credentials: true"
+	    # TEST: expire cache quickly
+	    echo "Access-Control-Max-Age: 1"
+	    echo "Access-Control-Allow-Methods: GET"
+	    echo "Access-Control-Allow-Methods: POST"
+	    echo "Access-Control-Allow-Headers: true"
+    else
+	    echo "Access-Control-Allow-Origin: $origin"
+    fi
+}
+
+check_curl()
+{
+    local url=$1
+    local file=$2
+    local res
+
+    res=$(fgrep 'HTTP/1.1 400' $file | wc -c)
+    [ $res = 0 ] || do_error $INVALID_PROPERTY_VALUE "URL not authorized: $url"
+    res=$(fgrep 'HTTP/1.1 401' $file | wc -c)
+    [ $res = 0 ] || do_error $INVALID_PROPERTY_VALUE "URL not authorized: $url"
+    res=$(fgrep 'HTTP/1.1 403' $file | wc -c)
+    [ $res = 0 ] || do_error $INVALID_PROPERTY_VALUE "URL forbidden: $url"
+    res=$(fgrep 'HTTP/1.1 404' $file | wc -c)
+    [ $res = 0 ] || do_error $INVALID_PROPERTY_VALUE "URL not found: $url"
+    res=$(fgrep 'HTTP/1.1 4' $file | wc -c)
+    [ $res = 0 ] || do_error $INVALID_PROPERTY_VALUE "URL error: $url"
+    res=$(fgrep 'HTTP/1.1 5' $file | wc -c)
+    [ $res = 0 ] || do_error $INVALID_PROPERTY_VALUE "URL error: $url"
+
+}
+
+check_http_length()
+{
+    [ "$CONTENT_LENGTH" ] && [ "$CONTENT_LENGTH" -gt 1048576 ] ] &&
+	do_error $MISSING_PROPERTY "Content length too large"
+}
+
+# Exports variables:
+# g_uri_method
+check_http_method()
+{
+    local m="$REQUEST_METHOD"
+    [ $m = "GET" ] || [ $m = "POST" ] || [ $m = "OPTIONS" ] ||
+	do_error $UNSUPPORTED_HTTP_METHOD "Invalid HTTP method: $m"
+
+    export "g_uri_method=$m"
+}
+
+check_http_method_get()
+{
+    [ "$g_uri_method" = "GET" ] || do_error $UNSUPPORTED_HTTP_METHOD "Invalid HTTP method: $g_uri_method"
+}
+
+check_http_method_post()
+{
+    [ "$g_uri_method" = "POST" ] || do_error $UNSUPPORTED_HTTP_METHOD "Invalid HTTP method: $g_uri_method"
+}
+
+check_http_accept()
+{
+    true
+}
+
+get_uri_endpoint()
+{
+    # 404?
+    [ ! $REQUEST_URI ] && do_error $UNKNOWN_ERROR "Invalid endpoint: no URI"
+    [ "$REQUEST_URI" == "" ] && do_error $UNKNOWN_ERROR "Invalid endpoint empty URI"
+
+    g_uri="${REQUEST_URI%%\?*}"
+}
+
+get_uri_components()
+{
+    local uri=$1
+
+    OIFS="$IFS"
+    IFS="/"
+
+    g_uri_comp="$uri"
+    index=0
+    for i in $g_uri_comp
+    do
+	[ $index = 0 ] && {
+	    [ ! $i ] || [ $i = "" ] || do_error $UNKNOWN_ERROR "Invalid URI: $i"
+	}
+	[ $index = 1 ] && {
+	    [ $i = "v1" ] || do_error $UNKNOWN_ERROR "Invalid version: $i"
+	}
+	[ $index = 2 ] && {
+	    [ $i = "device" ] || do_error $UNKNOWN_ERROR "Invalid API endpoint: $i"
+	    g_uri_call=$i
+	}
+	[ $index = 3 ] && {
+	    g_uri_call=$i
+	}
+
+	index=$(($index+1))
+    done
+
+    IFS="$OIFS"
+}
+
+dispatch_api_call()
+{
+    local call=$1
+
+#    echo "call: $1"
+    
+    case $call in
+    description)
+	;;
+    messages)
+        ;;
+    property)
+	;;
+    provision)
+	;;
+    query)
+	;;
+    reboot)
+	;;
+    reset)
+	;;
+    upgrade)
+	;;
+    *)
+	do_error $UNKNOWN_ERROR "Unknown API call: $call"
+	;;
+    esac
+
+    "$call"
+}
+
+get_api_call()
+{
+    get_uri_endpoint || return 1
+    get_uri_components $g_uri || return 1
+}
+
+# Get URI parameters as arguments
+# Exports 'global' variables:
+#  g_uri_key - parameter names/keys (words; space-separated)
+#  g_uri_value - parameter values (as URI-encoded string)
+#  g_uri_value_<key> - parameter values (words; specified by key)
+get_uri_args()
+{
+    if [ ! $QUERY_STRING ] || [ "$QUERY_STRING" == "" ]
+    then
+	return 1
+    fi
+
+    # Save the old internal field separator.
+    OIFS="$IFS"
+
+    # Set the field separator to & and parse the QUERY_STRING at the ampersand.
+    IFS="${IFS}&"
+    set $QUERY_STRING
+    Args="$*"
+    IFS="$OIFS"
+
+    # Next parse the individual "name=value" tokens.
+    for i in $Args ;do
+
+	# Set the field separator to =
+        IFS="${OIFS}="
+        set $i
+        IFS="${OIFS}"
+
+        case $1 in
+	    *)
+		export "g_uri_key=$g_uri_key $1"
+		export "g_uri_value=$g_uri_value $2"
+		uri_decode $2
+		export "g_uri_value_$1=$g_uri_decode"
+		;;
+	esac
+    done
+}
+
+# Exports variables:
+# g_uri_body
+get_uri_body()
+{
+    get_uri_body_data || do_error $MISSING_PROPERTY "Invalid POST body"
+    [ "$g_uri_body_data" ] || do_error $MISSING_PROPERTY "Missing POST body"
+    [ "$g_uri_body_data" != "" ] || do_error $MISSING_PROPERTY
+
+    uri_decode "$g_uri_body_data"
+    [ "$g_uri_decode" != "" ] || do_error $MESSAGE_PARSE_ERROR "Invalid encoded POST body"
+
+    export "g_uri_body=$g_uri_decode"
+}
+
+# Exports variables:
+# g_uri_body_data
+get_uri_body_data()
+{
+    if [ "$REQUEST_METHOD" == "POST" ]
+    then
+	if [ "$CONTENT_LENGTH" -gt 0 ]
+	then
+	    read -n $CONTENT_LENGTH data <&0
+	fi
+    fi
+
+    export "g_uri_body_data=$data"
+}
+
+init_http_headers()
+{
+    [ "$debug" ] && [ "$debug" != "" ] && echo "Content-type: text/plain"
+    [ ! "$debug" ] && echo "Content-type: application/json"
+    echo ""
+}
+
+uri_decode()
+{
+    local v
+
+    # Remove '+' encoding (encoded space)
+    v="`echo $1 | sed 's/\+/ /g'`"
+
+    # Remove '%' encoding
+    awk_val=' 
+BEGIN {
+    str = val
+    #printf("awk input: %s\n",str)
+    len=length(str)
+    for (i=1;i<=len;i++) {
+      if ( substr(str,i,1) == "%") {
+        L = substr(str,1,i-1) # chars to left of "%"
+	if (i > len-2) {
+	    printf("awk: i: %d, len: %d",i,len)
+	    exit(1)
+	}
+	C1 = substr(str,i+1,1)
+	C2 = substr(str,i+2,1)
+	if (index("0123456789ABCDEF",C1) >= 0) {
+	  if (index("0123456789ABCDEF",C2) >= 0) {
+	    M = substr(str,i+1,2) # 2 chars to right of "%"
+	    R = substr(str,i+3)   # chars to right of "%xx"
+	    str = sprintf("%s%c%s",L,hex2dec(M),R)
+	  } else {
+	    printf("awk: C1:%c, C2:%c",C1,C2)
+	    exit(1)
+	  }
+	} else {
+	    printf("awk: C1: %c",C1)
+	    exit(1)
+	}
+      }
+    }
+    #printf("awk output: %s\n",str)
+    print str
+}
+function hex2dec(s,  num) {
+    num = index("0123456789ABCDEF",toupper(substr(s,length(s)))) - 1
+    sub(/.$/,"",s)
+    return num + (length(s) ? 16*hex2dec(s) : 0)
+} '
+
+    g_uri_decode=$(awk -v val="$v" "$awk_val")
+}
+
+json_send_ok()
+{
+    json_init
+    json_add_int res $SUCCESS
+    json_close_object
+    MSG=`json_dump`
+    echo "$MSG"
+}
+
+json_send_res_int()
+{
+    json_init
+    json_add_int res $1
+    [ "$2" = "" ] || json_add_int $2 $3
+    json_close_object
+    MSG=`json_dump`
+    echo "$MSG"
+}
+
+json_send_res_string()
+{
+    json_init
+    json_add_int res $1
+    [ "$2" = "" ] || json_add_string "$2" "$3"
+    json_close_object
+    MSG=`json_dump`
+    echo "$MSG"
+}
+
+# Debug
+dump()
+{
+    #echo "env:" `set`
+    #echo "origin: " $origin
+    #echo "REDIRECT_STATUS: $REDIRECT_STATUS"
+    #echo "REMOTE_ADDR: $REMOTE_ADDR"
+    #echo "REMOTE_PORT: $REMOTE_PORT"
+    #echo "HTTP_AUTHORIZATION: $HTTP_AUTHORIZATION"
+    #echo "SERVER_ADDR: $SERVER_ADDR"
+    #echo "SERVER_NAME: $SERVER_NAME"
+    #echo "SERVER_PORT: $SERVER_PORT"
+    echo "CONTENT_LENGTH: $CONTENT_LENGTH"
+    echo "CONTENT_TYPE: $CONTENT_TYPE"
+    echo "REQUEST_METHOD: $REQUEST_METHOD"
+    echo "REQUEST_URI: $REQUEST_URI"
+    echo "QUERY_STRING: $QUERY_STRING"
+}
+
+dump_debug_json()
+{
+    json_add_string origin $origin_LENGTH
+    json_add_string CONTENT_LENGTH $CONTENT_LENGTH
+    json_add_string CONTENT_TYPE $CONTENT_TYPE
+    json_add_string REQUEST_METHOD $REQUEST_METHOD
+    json_add_string REQUEST_URI $REQUEST_URI
+    json_add_string QUERY_STRING $QUERY_STRING
+}
+
+
+do_error()
+{
+    # TBD: Set return error
+    json_init
+    json_add_int res $1
+    json_add_string msg "$2"
+    json_close_object
+    MSG=`json_dump`
+    echo $MSG
+    exit 1
+}
+
+
+
+
+# Parse URI into components
+check_cors
+init_http_headers
+check_http_method || exit 1
+
+get_api_call || exit 1
+dispatch_api_call $g_uri_call || exit 1
+
+# Generate response (body)
+[ ! "$debug" ] || {
+    json_init
+    dump_debug_json
+    json_close_object
+    MSG=`json_dump`
+    echo ""
+    echo "JSON: $MSG"
+}
+
+
+

@@ -1,0 +1,48 @@
+#!/bin/sh /etc/rc.common
+
+START=20
+
+. /lib/functions/weavediot.sh
+
+DNSCONFIGFILE=/etc/dnsmasq.conf
+LOWS="0 2 19"
+HIGHS="18"
+
+# Define and initialize board-specific GPIO output pins
+weavediot_gpios_def() {
+	for idx in $LOWS
+	do
+	    weavediot_gpio_define ${idx} || continue
+	    weavediot_gpio_direction ${idx} "out" || continue
+	    weavediot_gpio_level ${idx} "1"
+	done
+	for idx in $HIGHS
+	do
+	    weavediot_gpio_define ${idx} || continue
+	    weavediot_gpio_direction ${idx} "out" || continue
+	    weavediot_gpio_level ${idx} "0"
+	done
+}
+
+weavediot_gpios_init() {
+    for idx in $LOWS
+    do
+	    weavediot_gpio_off ${idx}
+    done
+    for idx in $HIGHS
+    do
+	    weavediot_gpio_off ${idx}
+    done
+}
+
+start() {
+    # TEMPORARY PATCH 20150701: disable alljoyn
+    logger "/etc/init.d/weavediot: Disable alljoyn"
+    echo "/etc/init.d/weavediot: Disable alljoyn" > /dev/console
+    chmod a-x /etc/init.d/allj*
+
+    weavediot_gpios_def
+    weavediot_gpios_init || exit -1
+}
+
+	

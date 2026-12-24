@@ -1,0 +1,16 @@
+--- a/drivers/tty/tty_ioctl.c
++++ b/drivers/tty/tty_ioctl.c
+@@ -308,6 +308,13 @@ speed_t tty_termios_baud_rate(struct kte
+ 
+ 	cbaud = termios->c_cflag & CBAUD;
+ 
++	/* PATCH: special device handling */
++	/* Do not reset baud rate to 0 if 115200bps and c_cflag = 0x8b0 */
++	if (termios->c_ospeed == 115200 && termios->c_cflag == 0x8b0) {
++		printk(KERN_DEBUG "drivers/tty/tty_ioctl.c:tty_termios_baud_rate: ospeed 115200, c_cflag 0x8b0...skip reset baud rate\n");
++		return termios->c_ospeed;
++	}
++
+ #ifdef BOTHER
+ 	/* Magic token for arbitrary speed via c_ispeed/c_ospeed */
+ 	if (cbaud == BOTHER)
