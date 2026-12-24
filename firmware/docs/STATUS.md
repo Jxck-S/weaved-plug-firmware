@@ -1,9 +1,13 @@
-# INSTALLED 2026-12-23: 0.1.2 runs from slot B, confirmed permanent (bootstate 2). Old Weaved firmware is still in slot A.
+# Development log
+
+**Current: 0.2.2, installed on the real plug and permanent since 2026-12-24.** The original Weaved firmware is still in slot A. Newest entries are at the bottom, and older ones describe the state at that time. For what we learned, read [QUIRKS.md](QUIRKS.md).
+
+## INSTALLED 2026-12-23: 0.1.2 runs from slot B, confirmed permanent (bootstate 2). Old Weaved firmware is still in slot A.
 Proven on the real plug: rollback rehearsal, Wi-Fi, hotspot start and return, MQTT/HA, relay, flash, watchdog running, restart.
 Not proven on the real plug: physical button, joining the hotspot from a phone, watchdog firing, restoring relay ON after a restart.
 Next: updater that uses a trial boot from slot B (slotb.c only runs on the old firmware), then the web UI.
 
-# Status, 2026-12-23: image 0.1.2 and installer built and tested in emulation. (history below)
+## Status, 2026-12-23: image 0.1.2 and installer built and tested in emulation. (history below)
 - Image: `build-image.sh plug|emu`; checks `tests/verify-image.sh`, `test-boot.sh`, scenarios `tests/run.sh t1..t14`.
 - Installer: `installer/slotb.c` (static tool on the plug), `installer/plug-install.sh check|rehearse|install` (Mac side).
   Tests: `installer/tests/run.py <case>` on OpenWrt 14.07's own 3.10.49 kernel with the plug's real backup;
@@ -27,3 +31,6 @@ Lessons from the real hardware (the emulator is too fast to show these):
 - **Boot order:** received Wi-Fi frames piled up in RAM (about 6 MB) while services were starting, and wpa_supplicant was OOM-killed. `plug-net` now connects first, then starts MQTT, web and ntpd one by one (`rest_up`). Do not enable those in rc.d.
 - `sysupgrade` can return an error although the installer took over; never disarm the trial after calling it.
 Not proven on the plug: button, phone on the hotspot, static IP, restoring ON after a restart, watchdog after a freeze.
+
+## 2026-12-24: page update after 0.2.2
+Tabs change in place on phones, and a GitHub link was added. Copied to the plug as a single file, so it still reports 0.2.2. "Reset settings" brings back the older page until the next image.

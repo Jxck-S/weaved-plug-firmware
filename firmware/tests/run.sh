@@ -1,6 +1,6 @@
 #!/bin/bash
 # run.sh t1..t5 : one scenario in its own container
-n=$1; cat /p/tests/lib.sh /p/tests/$n.sh > /tmp/$n.sh; L=${LIMIT:-170}
+n=$1; cat /p/tests/lib.sh /p/tests/$n.sh > /tmp/$n.sh; sed -i "s/@UITIME@/${UITIME:-75}/" /tmp/$n.sh; L=${LIMIT:-170}
 printf 'listener 1883 0.0.0.0\nallow_anonymous true\n' > /tmp/m.conf; [ $n = t14 ] || mosquitto -c /tmp/m.conf -d >/dev/null 2>&1
 if [ $n = t12 ]; then python3 - <<'P'
 import glob

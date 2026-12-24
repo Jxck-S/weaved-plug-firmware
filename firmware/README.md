@@ -23,8 +23,8 @@ curl -H 'Authorization: Bearer plug_YOUR_KEY' http://PLUG_IP/api/switch
 | `build-image.sh`, `build-kernel.sh`, `docker/` | What those scripts run inside the containers |
 | `tools/` | Check or update a running plug through its web API |
 | `installer/` | First install from the original firmware, and its tests |
-| `tests/` | Emulator, API and browser tests (`ui_test.mjs` needs Chrome and is run by hand) |
-| `docs/` | [Bootloader](docs/BOOTLOADER.md), [web and API](docs/WEB.md), [development log](docs/STATUS.md) |
+| `tests/` | Emulator, API and browser tests |
+| `docs/` | **[Quirks](docs/QUIRKS.md)**, [tests](docs/TESTING.md), [bootloader](docs/BOOTLOADER.md), [web and API](docs/WEB.md), [development log](docs/STATUS.md) |
 
 ## No ready-to-flash image
 
@@ -44,7 +44,7 @@ You need Docker, about 5 GB of disk space, and Bash. This builds the firmware an
 
 **1. Back up the plug first.** Copy `/dev/mtd0ro` to `/dev/mtd3ro` off the plug and compare checksums. Name them `mtd0-u-boot.bin`, `mtd1-u-boot-env.bin`, `mtd2-factory.bin` and `mtd3-firmware.bin`. `factory` holds the Wi-Fi calibration unique to your plug and can't be replaced.
 
-The installer is built from this backup and refuses any plug that doesn't match it. It can't tell whether your bootloader is the one we tested, so compare that yourself with the checksum in the [main README](../README.md#does-this-work-on-the-generic-version-of-the-plug).
+The installer is built from this backup and refuses any plug that doesn't match it. It can't tell whether your bootloader is the one we tested, so compare that yourself with the checksum in the [main README](../README.md#who-made-it-and-which-versions-are-open).
 
 **2. Add your settings** in `private/`:
 

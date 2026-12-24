@@ -17,6 +17,19 @@ Links checked on 2026-12-24. "Archived" means the original is gone. Videos and f
 | [Plug instructions, archived](https://web.archive.org/web/2016/https://developer.weaved.com/portal/members/plug_instructions.php) | Weaved developer portal |
 | [Upgrade instructions, archived](https://web.archive.org/web/2016/https://developer.weaved.com/portal/members/plug_upgrade_instructions.php) | Old flashing method. Don't use it with this firmware |
 
+## The original hardware: Blackloud BUZZI
+
+| Link | What it is |
+|---|---|
+| [FCC ID 2ACF3BUZZI](https://fccid.io/2ACF3BUZZI) | August 2014 filing, with [outside photos](https://fccid.io/2ACF3BUZZI/External-Photos/Ext-pho-2366696) and [**inside photos**](https://fccid.io/2ACF3BUZZI/Internal-Photos/Int-pho-2366697). Opens in a browser only |
+| [FCC label document, archived](https://web.archive.org/web/20250110101714/https://fccid.io/2ACF3BUZZI/Label/Label-Smpl-Label-Loc-2366700.pdf) | A Gemtek drawing: model WSMM-109, 100-120 V, 15 A |
+| [BUZZI user manual, archived](https://web.archive.org/web/20150226015120/http://www.blackloud.com:80/BUZZI_UM.pdf) | Buttons, lights, infrared and the original app |
+| [BUZZI quick guide, archived](https://web.archive.org/web/20150513043142/http://www.blackloud.com:80/content/BUZZI_QG.pdf) | Short setup guide |
+| [BUZZI product page, archived](https://web.archive.org/web/20150323214252/http://www.blackloud.com:80/buzzi) | Blackloud's shop page, March 2015 |
+| [BUZZI launch announcement](https://www.prweb.com/releases/2015/01/prweb12440018.htm) | January 2015 |
+| [Weaved and Gemtek announcement](https://www.businesswire.com/news/home/20150106005240/en/Weaved-and-Gemtek-Partner-to-Disrupt-the-Internet-of-Things-Supply-Chain) | January 2015. Also covered by [VentureBeat](https://venturebeat.com/mobile/weaved-and-gemtek-partner-to-disrupt-the-internet-of-things-supply-chain) and [EE Times](https://www.eetimes.com/ces-iot-modules-quicken-innovation/) |
+| [Weaved + Gemtek banner, archived](https://web.archive.org/web/20150414183633/http://www.weaved.com/wp-content/uploads/2015/01/IoT-Devices-860_340-Logos.png) | Shows the plug with Weaved branding |
+
 ## The company
 
 - [remote.it: about](https://remote.it/about) and [patents](https://remote.it/legal/patents)

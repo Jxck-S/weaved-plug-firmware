@@ -51,5 +51,5 @@ which=os.environ['CASE']
 if which=='junk': go('rehearsal junk',junk,'reset | ')
 if which=='empty': go('empty slot B',b'','reset | ')
 if which=='damaged': go('damaged kernel',IMG[:900000]+b'\0\0\0\0'+IMG[900004:],'reset | ')
-if which=='real': go('real image 0.1.2',IMG,'memory matches image: True')
+if which=='real': go('real image',IMG,'memory matches image: True')
 X('kill')

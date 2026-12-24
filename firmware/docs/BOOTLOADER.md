@@ -9,4 +9,5 @@
   input after about 4.75 MB. NEVER use a plain `uImage lzma` kernel here; use the lzma-loader (`build-kernel.sh`).
 - The old firmware's settings (jffs2) use blocks 0xd70000, 0xe90000, 0xf10000 and 0xfc0000, all inside slot B.
   They must be moved below 0x7c0000 before slot B is written.
-- u-boot-env is read-only from the old firmware, so setting `bootstate` needs a separate, tested method.
+- u-boot-env is read-only from the old firmware. `installer/slotb.c` unlocks it in the kernel's memory, see [QUIRKS.md](QUIRKS.md).
+- Function addresses in RAM, used by `installer/tests/uboot*.py` (gp = 0x8021a740): getenv 0x8020c7e0, setenv 0x8020c718, saveenv 0x8020f4d0, printf 0x8020d09c, reset 0x80214f40, flash read 0x80207600, boot choice 0x80209eb4, bad-image handler 0x80209650.
