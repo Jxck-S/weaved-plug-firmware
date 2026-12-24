@@ -1,5 +1,9 @@
 # Weaved Smart Plug: modern firmware and source archive
 
+<img src="images/blackloud-buzzi.jpg" alt="White smart plug with a black top, labelled Blackloud BUZZI" width="360">
+
+*The Blackloud BUZZI, the same Gemtek-made plug that Weaved sold under its own name. Photo: [Excess Solutions](https://www.excesssolutions.com/listings/8214429-blackloud-buzzi-smart-wireless-switch-990-100-0292r).*
+
 The Weaved Smart Plug is a 2015 Wi-Fi plug whose cloud service is gone. It is a version of the **Blackloud BUZZI**, made by **Gemtek**. This repo gives it a new life with current OpenWrt, **local MQTT that Home Assistant discovers by itself**, a small web page and a REST API. It also preserves Weaved's original source code, which is no longer on GitHub.
 
 > **Status:** version 0.2.2 runs on one real plug. This is a hobby project. Flashing can leave the plug unusable, and the plug switches mains voltage: never open it or connect a serial adapter while it is in the wall.
@@ -107,4 +111,4 @@ If yours differs, stop: the safety net may not exist, and **building the install
 
 ## Licence
 
-This project is GPL-2.0, see [`LICENSE`](LICENSE). Files that state another licence keep it. The photos in `images/` are CC BY-NC-SA 4.0, see [`images/README.md`](images/README.md). The archive in `legacy/` keeps its original terms, see [`legacy/README.md`](legacy/README.md). This project is not affiliated with Weaved, remote.it, Blackloud, Gemtek or OpenWrt.
+This project is GPL-2.0, see [`LICENSE`](LICENSE). Files that state another licence keep it. The photo in `images/` belongs to its owner and is not covered by this licence, see [`images/README.md`](images/README.md). The archive in `legacy/` keeps its original terms, see [`legacy/README.md`](legacy/README.md). This project is not affiliated with Weaved, remote.it, Blackloud, Gemtek or OpenWrt.
