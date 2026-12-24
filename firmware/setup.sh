@@ -1,6 +1,6 @@
 #!/bin/bash
 # setup.sh: download and verify the toolchains, build the containers, fill the Docker volume. Safe to run again.
-# Needs Docker, git, curl and about 5 GB. VOL picks another volume name.
+# Needs Docker, git, curl, rustup (for Matter) and about 8 GB. VOL picks another volume name.
 set -euo pipefail
 cd "$(dirname "$0")"; VOL=${VOL:-weavedfw}; mkdir -p dl/malta dl/bb
 N=https://downloads.openwrt.org/releases/25.12.7/targets; O=https://archive.openwrt.org/barrier_breaker/14.07/malta/le
@@ -26,6 +26,7 @@ get dl/bb d674ba9878eb1b0bedaef012ae8a5ccdbcb91f6357351f420850f4d5e2d7b18b $O/pa
 docker build -q --platform linux/amd64 -t plugbuild -f docker/build.Dockerfile docker & J+=($!)
 docker build -q -t plugqemu -f docker/qemu.Dockerfile docker & J+=($!)
 for j in "${J[@]}"; do wait "$j"; done
+docker build -q -t plugmatter -f docker/matter.Dockerfile docker # needs plugqemu
 docker volume create "$VOL" >/dev/null
 docker run --rm --platform linux/amd64 -v "$VOL":/w -v "$PWD":/p:ro plugbuild bash -ec '
 	u() { [ -f /w/$1/.ok ] || { rm -rf /w/$1; mkdir -p /w/$1; tar --zstd -xf $2 -C /w/$1 --strip-components=1; touch /w/$1/.ok; }; }

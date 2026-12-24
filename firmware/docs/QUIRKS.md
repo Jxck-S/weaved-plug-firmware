@@ -27,6 +27,7 @@ Each of these cost us time or nearly caused a problem. "Seen" means on the real 
 - **`sysupgrade` can report failure after it has taken over.** Never cancel the rollback once it has been called.
 - **The watchdog starts before Linux** (emulated). `board/loader-watchdog.patch` starts it at about 107 seconds, so a hang while unpacking also resets the plug.
 - **A failed update returns to Weaved's firmware**, not to the last version of this one.
+- **Write a line ending to the relay file.** The shell's `read` treats a last line without one as an error, so the scripts would see no state.
 - **The relay is set up as an LED** with `default-state = "keep"`, so the driver doesn't pulse it at startup.
 - **OpenWrt's own services would fight ours.** `network`, `wpad`, `dnsmasq`, `uhttpd` and a few others are disabled in `build-image.sh`.
 - **The web server hides custom headers from the API**, so it checks the content type and `Origin` instead.
@@ -37,6 +38,8 @@ Each of these cost us time or nearly caused a problem. "Seen" means on the real 
 - **The board isn't in OpenWrt.** `build-image.sh` adds it to the Image Builder by editing `rt305x.mk`, `.targetinfo` and `.config`, using the Omnima MiniEMBPlug as the pattern.
 - **The kernel is OpenWrt's own binary.** Only the board description and loader are built here, so the official kernel modules still fit.
 - **The toolchain runs as `linux/amd64`**, so it is slower on Apple Silicon.
+- **The script language `ucode` has no `do … while`**, and one syntax error stops the whole web API. `build-image.sh` now compiles the API and refuses a broken one.
+- **Rust has no ready-made standard library for this chip**, so `build-matter.sh` builds it with a pinned nightly compiler. Its linker script must have a name ending in `gcc`, or Rust passes the wrong options.
 - **Use a Docker volume for the workspace.** macOS folders usually ignore upper and lower case, which OpenWrt builds don't cope with.
 - **Files must belong to root** in the image. The script copies and fixes them, so permissions on your computer don't matter.
 
@@ -46,5 +49,8 @@ Each of these cost us time or nearly caused a problem. "Seen" means on the real 
 - **It is much faster than the plug**, so it hid both memory problems above. Use `MEM=32` or `MEM=36` to get closer.
 - **Only the bootloader tests run the plug's own code.** They load it from your backup and replace just the settings, console, flash-read and reset calls.
 - **Tests are timing-sensitive.** Too many at once causes false failures. If one fails, run it alone before believing it.
+- **It forgets its settings when it restarts.** The Matter tests save `/etc/plug` to a spare disk first and restore it after.
+- **Matter tests need their own network.** The emulator's usual network carries no multicast, so `tests/matter.sh` bridges the simulated access point to the test container.
+- **The Matter Server crashes without a `/data` folder**, and two of them can't share one.
 - **`t4` passes when the emulated plug restarts itself.**
 - **The installer tests use an old kernel**, 3.10.49, the same version as the original firmware.

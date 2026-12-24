@@ -4,3 +4,5 @@
 /etc/plug/ap.conf
 /etc/plug/web.json
 /etc/plug/relay.state
+/etc/plug/matter.conf
+/etc/plug/matter/

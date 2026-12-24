@@ -1,0 +1,23 @@
+[package]
+name = "plug-matter"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-only"
+publish = false
+
+[dependencies]
+# Apache-2.0. Pinned: its API still changes.
+rs-matter = { git = "https://github.com/project-chip/rs-matter", rev = "a678509", features = ["async-io", "max-sessions-16"] }
+log = { version = "0.4", features = ["release_max_level_off"] }
+embassy-time = { version = "0.5", features = ["std"] }
+embassy-time-queue-utils = { version = "0.3", features = ["generic-queue-64"] }
+futures-lite = "2"
+rand = { version = "0.10", default-features = false, features = ["std", "std_rng", "sys_rng", "thread_rng"] }
+static_cell = "2"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

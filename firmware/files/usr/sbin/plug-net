@@ -48,7 +48,7 @@ client_start() {
 wpa_alive() { kill -0 "$(cat $RUN/wpa.pid 2>/dev/null)" 2>/dev/null; }
 rest_up() { # Everything else starts after the first connection, one by one. During a busy boot the CPU cannot keep up with received Wi-Fi frames and they fill the RAM.
 	[ -e /tmp/plug-rest ] && return; touch /tmp/plug-rest
-	(for s in plug-mqtt plug-web sysntpd; do sleep 4; /etc/init.d/$s start; done) >/dev/null 2>&1 &
+	(for s in plug-mqtt plug-web sysntpd plug-matter; do sleep 4; /etc/init.d/$s start; done) >/dev/null 2>&1 &
 }
 linked() { iw dev $IF link 2>/dev/null | grep -q '^Connected'; }
 client_ok() { linked && have_ip; }

@@ -1,6 +1,6 @@
 # Development log
 
-**Current: 0.2.2, installed on the real plug and permanent since 2026-12-24.** The original Weaved firmware is still in slot A. Newest entries are at the bottom, and older ones describe the state at that time. For what we learned, read [QUIRKS.md](QUIRKS.md).
+**Current: 0.3.0, see the last entry. 0.2.2 is the flashed image, installed on the real plug and permanent since 2026-12-24.** The original Weaved firmware is still in slot A. Newest entries are at the bottom, and older ones describe the state at that time. For what we learned, read [QUIRKS.md](QUIRKS.md).
 
 ## INSTALLED 2026-12-23: 0.1.2 runs from slot B, confirmed permanent (bootstate 2). Old Weaved firmware is still in slot A.
 Proven on the real plug: rollback rehearsal, Wi-Fi, hotspot start and return, MQTT/HA, relay, flash, watchdog running, restart.
@@ -34,3 +34,6 @@ Not proven on the plug: button, phone on the hotspot, static IP, restoring ON af
 
 ## 2026-12-24: page update after 0.2.2
 Tabs change in place on phones, and a GitHub link was added. Copied to the plug as a single file, so it still reports 0.2.2. "Reset settings" brings back the older page until the next image.
+
+## 2026-12-24: 0.3.0 adds Matter
+Copied to the real plug as files over 0.2.2, without flashing, so "Reset settings" goes back to 0.2.2. It runs there with about 2 MB of memory, and Home Assistant discovers it over IPv6. Paired there with Home Assistant (Matter Server 9.4.0) in 4 s, after turning on that add-on's `enable_test_net_dcl` option. Paired in the emulator with python-matter-server 8.1.2. See [MATTER.md](MATTER.md).

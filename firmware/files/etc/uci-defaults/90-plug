@@ -5,6 +5,6 @@ U
 for s in wpad dnsmasq network cron gpio_switch packet_steering; do [ -x /etc/init.d/$s ] && /etc/init.d/$s disable; done
 [ -x /etc/init.d/uhttpd ] && /etc/init.d/uhttpd disable
 # plug-net starts these once Wi-Fi is up
-for s in plug-web plug-mqtt sysntpd urngd; do /etc/init.d/$s disable; done
+for s in plug-web plug-mqtt plug-matter sysntpd urngd; do /etc/init.d/$s disable; done
 for s in plug-trial plug-relay plug-net; do /etc/init.d/$s enable; done
 exit 0

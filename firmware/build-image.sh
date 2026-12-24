@@ -3,7 +3,7 @@
 set -e
 KIND=$1; O=/w/out/$KIND; rm -rf $O; mkdir -p $O
 PK="uhttpd ucode ucode-mod-fs ucode-mod-digest wpad-mini iw dnsmasq mosquitto-client-nossl uboot-envtools -firewall4 -nftables -kmod-nft-offload -odhcp6c -odhcpd-ipv6only -ppp -ppp-mod-pppoe -wpad-basic-mbedtls -procd-ujail -ca-bundle -libustream-mbedtls -uclient-fetch -apk-mbedtls"
-FF=$(mktemp -d); cp -a /p/files/. $FF/
+FF=$(mktemp -d); cp -a /p/files/. $FF/; install -m 755 /p/out/matter/plug-matter $FF/usr/sbin/plug-matter
 if [ $KIND = plug ]; then
 	IB=/w/ib; PROFILE=weaved_smartplug; PK="$PK kmod-rt2800-soc kmod-leds-gpio kmod-gpio-button-hotplug"
 	cp -a /p/private/files/. $FF/
@@ -35,5 +35,7 @@ else
 	IB=/w/mib; PROFILE=Default; PK="$PK kmod-mac80211-hwsim kmod-block2mtd kmod-mtdram -mkf2fs -e2fsprogs"; cp -a /t/emu-files/. $FF/
 fi
 chown -R 0:0 $FF; chmod 755 $FF $FF/etc $FF/usr $FF/usr/sbin $FF/lib; find $FF -type d -exec chmod 755 {} +
-cd $IB; make image PROFILE=$PROFILE PACKAGES="$PK" FILES=$FF DISABLED_SERVICES="plug-web plug-mqtt sysntpd urngd uhttpd wpad dnsmasq network cron gpio_switch packet_steering" BIN_DIR=$O/bin >$O/build.log 2>&1 || { tail -40 $O/build.log; exit 1; }
+cd $IB; make image PROFILE=$PROFILE PACKAGES="$PK" FILES=$FF DISABLED_SERVICES="plug-web plug-mqtt plug-matter sysntpd urngd uhttpd wpad dnsmasq network cron gpio_switch packet_steering" BIN_DIR=$O/bin >$O/build.log 2>&1 || { tail -40 $O/build.log; exit 1; }
+R=$(ls -d $IB/build_dir/target-*/root-*); qemu-mipsel -L $R $R/usr/bin/ucode -c -o /dev/null $R/www/api || { echo "www/api has a syntax error"; rm -rf $O/bin; exit 1; }
+for f in $R/usr/sbin/plug-*; do [ "$(head -c 2 $f)" != '#!' ] || sh -n $f; done
 cp $O/bin/*.manifest $O/manifest 2>/dev/null || true; ls -la $O $O/bin

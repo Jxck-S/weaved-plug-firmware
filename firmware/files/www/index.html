@@ -40,7 +40,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0}dt{color:va
 code,pre{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--muted);border-radius:6px}code{padding:2px 6px;overflow-wrap:anywhere}pre{margin:0;padding:12px;overflow:auto;max-height:320px;white-space:pre-wrap;overflow-wrap:anywhere}
 progress{width:100%;height:8px;accent-color:var(--pri)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--pri);color:var(--pfg);padding:10px 16px;border-radius:var(--r);box-shadow:0 6px 24px #0004;max-width:calc(100vw - 32px);opacity:0;pointer-events:none;transition:opacity .15s}#toast.on{opacity:1}
-@media (max-width:899px){.wrap>nav{position:sticky;top:8px;z-index:1}}
+@media (max-width:899px){.wrap>nav{position:sticky;top:8px;z-index:1}}@media (max-width:420px){nav{grid-auto-columns:auto}nav a{font-size:13px;padding:6px 2px}}
 @media (min-width:900px){.wrap:has(nav){max-width:1080px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:0 32px;padding-top:20px}header{grid-column:1/-1;border-bottom:1px solid var(--border);margin-bottom:24px}
 nav{grid-auto-flow:row;align-self:start;position:sticky;top:20px;background:none;padding:0;gap:4px}nav a{text-align:left;padding:8px 12px}nav a:hover{background:var(--muted)}nav a[aria-current]{background:var(--muted);box-shadow:none}
 main{columns:2 360px;column-gap:16px}main>*{break-inside:avoid}main:has(>:only-child){columns:auto;max-width:640px}}
@@ -119,6 +119,23 @@ function netWait(r, oldIp) {
   let n = 0; const go = async () => { n++; try { const s = await api('GET', '/status'); if (n > 3 && !s.netTrial && s.wifi.state === 'online') { hello = await api('GET', '/hello'); toast(hello.message || (moved ? 'The old settings are back' : 'Network settings saved')); return start(); } } catch (e) { if (e.status === 401) return; } if (n === 40) msg.textContent = 'Still waiting. If your router gave the plug a new address, look for "weaved-plug" in its device list.'; poll = setTimeout(go, 3000); }; poll = setTimeout(go, 5000);
 }
 
+// QR code, only the kind Matter needs: version 1, level L, up to 25 characters of 0-9 A-Z $%*+-./:
+function qrcode(text) {
+  const N = 21, C = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:', b = [], put = (v, n) => { while (n--) b.push(v >> n & 1); }; put(2, 4); put(text.length, 9);
+  for (let i = 0; i < text.length; i += 2) i + 1 < text.length ? put(C.indexOf(text[i]) * 45 + C.indexOf(text[i + 1]), 11) : put(C.indexOf(text[i]), 6);
+  put(0, Math.min(4, 152 - b.length)); while (b.length % 8) b.push(0); for (let p = 236; b.length < 152; p ^= 253) put(p, 8);
+  const d = []; for (let i = 0; i < 152; i += 8) d.push(parseInt(b.slice(i, i + 8).join(''), 2));
+  const mul = (x, y) => { let r = 0; for (; y; y >>= 1) { if (y & 1) r ^= x; x = x << 1 ^ (x & 128 ? 285 : 0); } return r; }, G = [127, 122, 154, 164, 11, 68, 117], e = [0, 0, 0, 0, 0, 0, 0];
+  for (const x of d) { const f = x ^ e.shift(); e.push(0); G.forEach((g, i) => e[i] ^= mul(g, f)); } for (const x of e) put(x, 8);
+  const m = [...Array(N)].map(() => Array(N)), set = (r, c, v) => { if (r >= 0 && c >= 0 && r < N && c < N) m[r][c] = v; };
+  for (const [r, c] of [[0, 0], [0, 14], [14, 0]]) for (let i = -1; i < 8; i++) for (let j = -1; j < 8; j++) { const k = Math.max(Math.abs(i - 3), Math.abs(j - 3)); set(r + i, c + j, k !== 2 && k < 4); }
+  for (let i = 8; i < 13; i++) m[6][i] = m[i][6] = !(i % 2); const F = 0x77c4; // level L, mask 0
+  for (let i = 0; i < 15; i++) { const v = !!(F >> i & 1); i < 6 ? m[i][8] = v : i < 8 ? m[i + 1][8] = v : m[N - 15 + i][8] = v; i < 8 ? m[8][N - 1 - i] = v : i < 9 ? m[8][7] = v : m[8][14 - i] = v; } m[13][8] = true;
+  let k = 0; for (let c = N - 1, up = true; c > 0; c -= 2, up = !up) { if (c === 6) c--; for (let i = 0; i < N; i++) { const r = up ? N - 1 - i : i; for (const x of [c, c - 1]) if (m[r][x] === undefined) m[r][x] = !!(b[k++] ^ !((r + x) % 2)); } }
+  const S = 8, q = h('canvas', { width: (N + 8) * S, height: (N + 8) * S, role: 'img', 'aria-label': 'Pairing QR code', style: 'width:200px;max-width:100%;margin:0 auto;border-radius:8px;image-rendering:pixelated' }), g = q.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, q.width, q.height); g.fillStyle = '#000'; m.forEach((r, y) => r.forEach((v, x) => v && g.fillRect((x + 4) * S, (y + 4) * S, S, S))); return q;
+}
+
 const tabs = {
   switch: ['Switch', () => {
     const sw = h('input.sw.big', { type: 'checkbox', role: 'switch', 'aria-label': 'Power' }), t = h('b'), wifi = h('span.badge'), mq = h('span.badge'), dl = h('dl'); let busy = false;
@@ -140,6 +157,21 @@ const tabs = {
       const b = { enabled: on.checked, host: host.i.value.trim(), port: parseInt(port.i.value, 10) || 0, user: user.i.value, topic: topic.i.value.trim(), name: name.i.value.trim() }; if (pw.i.value) b.password = pw.i.value;
       await api('POST', '/mqtt', b); pw.i.value = ''; toast('Saved. Reconnecting to the broker.'); refresh();
     }, h('div.row', head('MQTT', 'Home Assistant finds the plug by itself.'), badge), det, h('div.row', h('label.lbl', { htmlFor: 'mqon' }, 'Use MQTT'), on), h('div.two.wide', host, port), h('div.two', user, pw), topic, name)] };
+  }],
+  matter: ['Matter', async () => {
+    let c = await api('GET', '/matter'), sig = ''; const on = h('input.sw', { type: 'checkbox', role: 'switch', id: 'maon' }), badge = h('span.badge'), box = h('div', { style: 'display:grid;gap:16px' });
+    const act = (label, cls, ask, path, body) => h('button.' + cls, { type: 'button', onclick: async e => { if (ask && !confirm(ask)) return; e.target.disabled = true; try { await api('POST', path, body); } catch (x) { toast(x.message); } setTimeout(upd, 2500); } }, label);
+    const draw = () => {
+      const s = JSON.stringify(c); if (s === sig) return; sig = s; on.checked = c.enabled; const n = c.controllers, p = c.pairing, unpair = act('Unpair', 'd', 'Remove the plug from every Matter app? It then gets a new pairing code.', '/matter/unpair', {});
+      badge.textContent = !c.enabled ? 'Off' : !c.running ? 'Starting' : n ? 'Paired' : p ? 'Ready to pair' : 'Not paired'; badge.className = 'badge ' + (!c.enabled ? '' : n ? 'ok' : 'wait');
+      box.replaceChildren(...(!c.enabled ? [h('p.sub', 'Adds the plug to Home Assistant, Apple Home, Google Home or Alexa over your Wi-Fi. MQTT keeps working next to it.')] : !c.running ? [] :
+        n ? [h('p', 'Paired with ' + n + (n > 1 ? ' controllers.' : ' controller.')), h('p.sub', 'To add another app, use the sharing option in the app that already has the plug.'), h('div', unpair)] :
+        p ? [h('p', 'Scan this in your Matter app, or type the number.'), qrcode(p.qr), h('p', { style: 'text-align:center' }, h('code', { style: 'font-size:18px;user-select:all' }, p.code)), h('p.sub', 'The app may warn that the plug is not certified. That is expected for home-made firmware.')] :
+        [h('p', 'Pairing closed because nothing connected in time.'), h('div', act('Open pairing again', 'o', '', '/matter/pair', {}))]));
+    };
+    const upd = async () => { try { c = await api('GET', '/matter'); draw(); } catch (e) {} };
+    on.onchange = async () => { on.disabled = true; try { await api('POST', '/matter', { enabled: on.checked }); } catch (e) { toast(e.message); } on.disabled = false; sig = ''; await upd(); setTimeout(upd, 3000); }; draw();
+    return { upd, el: [h('div.card', h('div.row', head('Matter', 'Control the plug from other smart home apps.'), badge), h('div.row', h('label.lbl', { htmlFor: 'maon' }, 'Use Matter'), on), box)] };
   }],
   api: ['API', async () => {
     const list = h('div', { style: 'display:grid;gap:12px' }), out = h('div', { hidden: true, style: 'display:grid;gap:8px' }); out.style.display = 'none';

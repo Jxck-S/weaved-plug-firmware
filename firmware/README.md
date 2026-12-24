@@ -1,10 +1,11 @@
 # The new firmware
 
-OpenWrt 25.12.7, stripped down for 32 MB of RAM. Current version: 0.2.2.
+OpenWrt 25.12.7, stripped down for 32 MB of RAM. Current version: 0.3.0.
 
 - **MQTT** with Home Assistant discovery and online/offline status
 - **Web page** for phone and desktop: switch, Wi-Fi (DHCP or static IP), MQTT, API keys, login, updates and log
 - **REST API** with switch-only or full-access keys, see [`docs/WEB.md`](docs/WEB.md)
+- **Matter** over Wi-Fi, off by default, see [`docs/MATTER.md`](docs/MATTER.md)
 - **Setup hotspot** `WeavedPlug-Setup` when Wi-Fi fails for about 3 minutes
 - **Button:** tap to switch, hold 5 s for the hotspot, 15 s to reset settings (keeps Wi-Fi)
 - **Rollback:** new firmware runs as a 15-minute trial. If you don't keep it, the original Weaved firmware returns
@@ -18,13 +19,14 @@ curl -H 'Authorization: Bearer plug_YOUR_KEY' http://PLUG_IP/api/switch
 | Path | Contents |
 |---|---|
 | `files/` | Everything added to OpenWrt: scripts in `usr/sbin`, web page and API in `www` |
+| `matter/`, `build-matter.sh` | The Matter program (Rust) and its build |
 | `board/` | Board description and early-watchdog patch |
 | `setup.sh`, `build.sh`, `run-tests.sh` | Start here: toolchains, builds and tests |
 | `build-image.sh`, `build-kernel.sh`, `docker/` | What those scripts run inside the containers |
 | `tools/` | Check or update a running plug through its web API |
 | `installer/` | First install from the original firmware, and its tests |
 | `tests/` | Emulator, API and browser tests |
-| `docs/` | **[Quirks](docs/QUIRKS.md)**, [tests](docs/TESTING.md), [bootloader](docs/BOOTLOADER.md), [web and API](docs/WEB.md), [development log](docs/STATUS.md) |
+| `docs/` | **[Quirks](docs/QUIRKS.md)**, [tests](docs/TESTING.md), [bootloader](docs/BOOTLOADER.md), [web and API](docs/WEB.md), [Matter](docs/MATTER.md), [development log](docs/STATUS.md) |
 
 ## No ready-to-flash image
 
@@ -32,7 +34,7 @@ An image for the real plug contains its owner's Wi-Fi key, MQTT login and passwo
 
 ## Try it without a plug
 
-You need Docker, about 5 GB of disk space, and Bash. This builds the firmware and runs it in an emulator with simulated Wi-Fi:
+You need Docker, [Rust with `rustup`](https://rustup.rs), about 8 GB of disk space, and Bash. This builds the firmware and runs it in an emulator with simulated Wi-Fi:
 
 ```sh
 ./setup.sh          # downloads and verifies the toolchains, builds the containers

@@ -5,6 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"; VOL=${VOL:-weavedfw}; K=${1:-}; mkdir -p out
 D=(docker run --rm --platform linux/amd64 -v "$VOL":/w -v "$PWD":/p:ro -v "$PWD/tests":/t:ro -v "$PWD/dl/openwrt":/o:ro)
+case $K in emu|plug) [ -n "$(find matter build-matter.sh -newer out/matter/plug-matter 2>&1 | head -1)" ] && ./build-matter.sh ;; esac
 case $K in
 emu|plug) "${D[@]}" plugbuild bash /p/build-image.sh "$K" ;;
 installer) "${D[@]}" -v "${BACKUP:?set BACKUP}":/b:ro plugbuild bash /p/installer/build.sh ;;

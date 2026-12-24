@@ -171,6 +171,26 @@ R['POST /mqtt'] = () => {
 	save(D + 'mqtt.conf', toconf(m)); writefile('/tmp/plug-mqtt.status', 'connecting\n'); later('/etc/init.d/plug-mqtt restart'); reply(200, { ok: true });
 };
 
+// Matter: the pairing code is made here, on the plug, so no two plugs share one
+function matter_conf(on, fresh) {
+	let m = shconf(D + 'matter.conf');
+	if (fresh || !m.PASSCODE) {
+		let p = 0; while (p == 12345678 || p == 87654321 || p % 11111111 == 0) p = hex(rnd(4)) % 99999998 + 1;
+		m = { PASSCODE: '' + p, DISCRIMINATOR: '' + (hex(rnd(2)) % 4096), SERIAL: rnd(6) };
+	}
+	m.ENABLED = on ? '1' : '0'; save(D + 'matter.conf', toconf(m));
+}
+R['GET /matter'] = () => {
+	need(true); let on = shconf(D + 'matter.conf').ENABLED == '1', s = null; try { s = json(readfile('/tmp/plug-matter.status')); } catch (e) {}
+	reply(200, { enabled: on, running: on && !!s, controllers: s?.controllers || 0, pairing: on && s?.open ? { qr: s.qr, code: s.code } : null });
+};
+R['POST /matter'] = () => { need(true); let on = body().enabled; if (type(on) != 'bool') fail(400, 'enabled must be true or false'); matter_conf(on); later('/etc/init.d/plug-matter ' + (on ? 'restart' : 'stop')); reply(200, { ok: true }); };
+R['POST /matter/pair'] = () => { // starting again opens the pairing window; later controllers are added from the first one
+	need(true); let s = null; try { s = json(readfile('/tmp/plug-matter.status')); } catch (e) {} if (shconf(D + 'matter.conf').ENABLED != '1') fail(409, 'Turn Matter on first');
+	if (s?.controllers) fail(409, 'Already paired. Share the plug from the app it is paired with, or unpair it first.'); later('/etc/init.d/plug-matter restart'); reply(200, { ok: true });
+};
+R['POST /matter/unpair'] = () => { need(true); let on = shconf(D + 'matter.conf').ENABLED == '1'; matter_conf(on, true); later('/etc/init.d/plug-matter stop; sleep 1; rm -rf /etc/plug/matter; sync; /etc/init.d/plug-matter start'); reply(200, { ok: true }); };
+
 R['GET /keys'] = () => { need(true); reply(200, { keys: map(web().keys || [], k => ({ id: k.id, name: k.name, scope: k.scope, created: k.created })) }); };
 R['POST /keys'] = () => {
 	need(true); if (me.via != 'session') fail(403, 'Log in to manage API keys'); let b = body(), w = web(), n = trim(str(b.name, 40, 'name')); if (!length(n)) fail(400, 'Give the key a name');

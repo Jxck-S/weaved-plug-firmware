@@ -12,10 +12,12 @@ ui() { # the emulated plug runs in a container, the browser on this computer
 	docker run --rm --name $n -e LIMIT=560 -e UITIME=500 -p 127.0.0.1:18080:8080 -v "$VOL":/w:ro -v "$PWD":/p:ro plugqemu bash /p/tests/run.sh t28 > "$w/vm" 2>&1 &
 	"$(chrome)" --headless=new --remote-debugging-port=19222 --user-data-dir="$w/profile" --no-first-run about:blank >/dev/null 2>&1 & c=$!
 	for _ in $(seq 120); do grep -q '^UIREADY' "$w/vm" && break; sleep 1; done
-	node tests/ui_test.mjs http://127.0.0.1:18080 19222 "$L"; docker kill $n >/dev/null; kill $c; sleep 1; rm -rf "$w"
+	node tests/ui_test.mjs http://127.0.0.1:18080 19222 "$L"; docker kill $n >/dev/null; kill $c
+	[ "$(docker run --rm -v "$L":/l:ro plugmatter zbarimg -q --raw /l/real-matter.png)" = "$(cat "$L/matter-qr.txt")" ] && echo "PASS ui: the QR code in the screenshot scans" || echo "FAIL ui: the QR code in the screenshot scans"
+	 sleep 1; rm -rf "$w"
 }
 if [ $# -gt 0 ]; then T=("$@"); else
-	T=(t1 t2 t3 t4 t6 t7 t8 t9 t10 t11 t14 t20 t21 t22 t24 t25 t29 t32)
+	T=(t1 t2 t3 t4 t6 t7 t8 t9 t10 t11 t14 t20 t21 t22 t24 t25 t29 t32 matter-pair matter-share matter-lowmem matter-slow matter-secure)
 	P=; has /w/out/plug/kernel.uimage && P=1
 	[ -n "$P" ] && T+=(image loader t13)
 	[ -n "$(chrome)" ] && command -v node >/dev/null && T+=(ui)
@@ -25,6 +27,7 @@ if [ $# -gt 0 ]; then T=("$@"); else
 fi
 one() {
 	case $1 in
+	matter-*) docker run --rm --cap-add NET_ADMIN --cap-add SYS_ADMIN --security-opt apparmor=unconfined --device /dev/net/tun --sysctl net.ipv6.conf.all.disable_ipv6=0 --sysctl net.ipv6.conf.default.disable_ipv6=0 -v "$VOL":/w:ro -v "$PWD":/p:ro plugmatter bash /p/tests/matter.sh "${1#matter-}" ;;
 	image) "${D[@]}" plugqemu bash /p/tests/verify-image.sh ;;
 	loader) "${D[@]}" plugqemu bash /p/test-boot.sh /w/out/plug/kernel.uimage /w/out/plug/k.raw ;;
 	ui) ui ;;

@@ -25,6 +25,10 @@
 | `t21`, `t22`, `t24`, `t25` | Static IP trial, dead router, hotspot setup, wrong password |
 | `t23`, `t26`, `t27` | Updates: damaged files, upload with little memory, an installer that never starts |
 | `ui` | The page in a real browser, 320 to 1280 pixels wide. Runs last and alone (`t28` is the emulated plug it uses) |
+| `matter-pair` | Home Assistant's Matter Server pairs with the plug over IPv6. Matter, MQTT, web API and button all agree. Recovery after a crash and a Wi-Fi restart |
+| `matter-share` | Plug restart, turning Matter off and on, a second controller, removing both, pairing again, unpairing |
+| `matter-lowmem`, `matter-slow` | The same with the real plug's memory, and slowed down to about its speed |
+| `matter-secure` | Wrong codes and the public demo code are refused, and every Matter call needs a login |
 | `loader` | The kernel unpacks correctly in 32 MB, byte for byte |
 | `boot-rules` | The plug's own bootloader code: trial, rollback, confirm |
 | `boot-junk`, `boot-empty`, `boot-damaged`, `boot-real` | The same code given bad and good images |
@@ -36,4 +40,4 @@
 
 `python3 tools/plug-check.py http://PLUG_IP <password file>` checks the page, login, API, MQTT and Wi-Fi scan without changing the relay.
 
-Still to be proven on real hardware: the physical button, a phone joining the hotspot, a static IP, turning back on after a power cut, and the watchdog after a real freeze.
+Still to be proven on real hardware: Matter, the physical button, a phone joining the hotspot, a static IP, turning back on after a power cut, and the watchdog after a real freeze.

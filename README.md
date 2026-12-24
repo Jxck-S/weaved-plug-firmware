@@ -4,9 +4,9 @@
 
 *The Blackloud BUZZI, the same Gemtek-made plug that Weaved sold under its own name. Photo: [Excess Solutions](https://www.excesssolutions.com/listings/8214429-blackloud-buzzi-smart-wireless-switch-990-100-0292r).*
 
-The Weaved Smart Plug is a 2015 Wi-Fi plug whose cloud service is gone. It is a version of the **Blackloud BUZZI**, made by **Gemtek**. This repo gives it a new life with current OpenWrt, **local MQTT that Home Assistant discovers by itself**, a small web page and a REST API. It also preserves Weaved's original source code, which is no longer on GitHub.
+The Weaved Smart Plug is a 2015 Wi-Fi plug whose cloud service is gone. It is a version of the **Blackloud BUZZI**, made by **Gemtek**. This repo gives it a new life with current OpenWrt, **local MQTT that Home Assistant discovers by itself**, optional **Matter**, a small web page and a REST API. It also preserves Weaved's original source code, which is no longer on GitHub.
 
-> **Status:** version 0.2.2 runs on one real plug. This is a hobby project. Flashing can leave the plug unusable, and the plug switches mains voltage: never open it or connect a serial adapter while it is in the wall.
+> **Status:** version 0.3.0 runs on one real plug. This is a hobby project. Flashing can leave the plug unusable, and the plug switches mains voltage: never open it or connect a serial adapter while it is in the wall.
 
 ![The original 2015 web page beside this project's web page, showing the switch and Wi-Fi screens](references/images/web-ui-old-vs-new.png)
 

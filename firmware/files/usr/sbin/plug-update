@@ -16,7 +16,7 @@ touch /tmp/plug-updating; was=$(fw_printenv -n bootstate 2>/dev/null)
 # without this marker the rollback timer also guards a power cut in the middle of the update
 C=/etc/plug/confirmed; [ -e $C ] && had=1; rm -f $C; sync
 # The image takes 4.4 MB of RAM. Without room the checks crawl, and process 1 cannot feed the 30 s watchdog while it checks.
-svc() { local s; for s in plug-mqtt plug-web sysntpd; do [ -x /etc/init.d/$s ] && /etc/init.d/$s $1; done >/dev/null 2>&1; }
+svc() { local s; for s in plug-matter plug-mqtt plug-web sysntpd; do [ -x /etc/init.d/$s ] && /etc/init.d/$s $1; done >/dev/null 2>&1; }
 wdt() { ubus call system watchdog "{\"timeout\":$1}" >/dev/null 2>&1; }
 undo() { wdt 30; svc start; [ -n "$had" ] && touch $C; fw_setenv bootstate "${was:-2}"; fw_setenv check_boot 0; rm -f /tmp/plug-updating /tmp/plug-update-ok "$F"; logger -t plug-update "stopped: $1"; exit 1; }
 fw_setenv check_boot 0 && fw_setenv bootstate 3 || undo "cannot arm the rollback"
