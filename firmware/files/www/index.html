@@ -9,13 +9,14 @@
 <style>
 :root{--bg:#fff;--fg:#09090b;--card:#fff;--muted:#f4f4f5;--mfg:#71717a;--border:#e4e4e7;--input:#e4e4e7;--pri:#18181b;--pfg:#fafafa;--ring:#a1a1aa;--red:#dc2626;--green:#16a34a;--amber:#b45309;--r:.5rem;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#09090b;--fg:#fafafa;--card:#0f0f12;--muted:#27272a;--mfg:#a1a1aa;--border:#27272a;--input:#3f3f46;--pri:#fafafa;--pfg:#18181b;--ring:#71717a;--red:#f87171;--green:#4ade80;--amber:#fbbf24;color-scheme:dark}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-.wrap{max-width:640px;margin:0 auto;padding:0 16px 48px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{scrollbar-gutter:stable}body{margin:0;min-height:100vh;min-height:100lvh;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{width:100%;max-width:640px;margin:0 auto;padding:0 16px 24px;flex:1}
+footer{padding:0 16px 24px;text-align:center;font-size:13px}footer a{color:var(--mfg);text-underline-offset:3px}footer a:hover{color:var(--fg)}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 0 14px}
 h1{font-size:18px;font-weight:600;letter-spacing:-.02em;margin:0;overflow-wrap:anywhere}h2{font-size:16px;font-weight:600;letter-spacing:-.01em;margin:0}p{margin:0}
 .sub{color:var(--mfg);font-size:13px}
 nav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--muted);border-radius:var(--r);padding:4px;margin-bottom:16px}
-nav a{color:var(--mfg);text-decoration:none;text-align:center;padding:6px 4px;border-radius:6px;font-weight:500}
+nav a{touch-action:manipulation;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;color:var(--mfg);text-decoration:none;text-align:center;padding:6px 4px;border-radius:6px;font-weight:500}
 nav a[aria-current]{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px #0002}
 .card{background:var(--card);border:1px solid var(--border);border-radius:.75rem;padding:20px;margin-bottom:16px;display:grid;gap:16px;box-shadow:0 1px 2px #0000000d}
 .card>div:first-child .sub{margin-top:2px}
@@ -39,6 +40,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0}dt{color:va
 code,pre{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--muted);border-radius:6px}code{padding:2px 6px;overflow-wrap:anywhere}pre{margin:0;padding:12px;overflow:auto;max-height:320px;white-space:pre-wrap;overflow-wrap:anywhere}
 progress{width:100%;height:8px;accent-color:var(--pri)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--pri);color:var(--pfg);padding:10px 16px;border-radius:var(--r);box-shadow:0 6px 24px #0004;max-width:calc(100vw - 32px);opacity:0;pointer-events:none;transition:opacity .15s}#toast.on{opacity:1}
+@media (max-width:899px){.wrap>nav{position:sticky;top:8px;z-index:1}}
 @media (min-width:900px){.wrap:has(nav){max-width:1080px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:0 32px;padding-top:20px}header{grid-column:1/-1;border-bottom:1px solid var(--border);margin-bottom:24px}
 nav{grid-auto-flow:row;align-self:start;position:sticky;top:20px;background:none;padding:0;gap:4px}nav a{text-align:left;padding:8px 12px}nav a:hover{background:var(--muted)}nav a[aria-current]{background:var(--muted);box-shadow:none}
 main{columns:2 360px;column-gap:16px}main>*{break-inside:avoid}main:has(>:only-child){columns:auto;max-width:640px}}
@@ -47,7 +49,7 @@ main{columns:2 360px;column-gap:16px}main>*{break-inside:avoid}main:has(>:only-c
 </style>
 </head>
 <body>
-<div class="wrap" id="app"></div><div id="toast" role="status"></div>
+<div class="wrap" id="app"></div><footer id="foot" hidden><a href="https://github.com/Jxck-S/weaved-plug-firmware" target="_blank" rel="noopener noreferrer">Project on GitHub</a></footer><div id="toast" role="status"></div>
 <script>
 'use strict';
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -178,16 +180,21 @@ function banner() {
   const sig = out.map(x => x.textContent).join(); if (sig !== banner.sig) { banner.sig = sig; notes.replaceChildren(...out); }
 }
 async function refresh() { clearTimeout(poll); try { st = await api('GET', '/status'); misses = 0; view && view.upd && view.upd(); } catch (e) { if (e.status === 401) return; misses++; } banner(); poll = setTimeout(refresh, document.hidden ? 15000 : 4000); }
+function go(e) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault();
+  if (location.hash !== e.currentTarget.hash) history.pushState(null, '', e.currentTarget.hash); route();
+}
 async function route() {
   if (!hello.loggedIn) return; const k = tabs[location.hash.slice(1)] ? location.hash.slice(1) : 'switch', main = document.querySelector('main'); if (!main) return;
   for (const a of document.querySelectorAll('nav a')) a.hash === '#' + k ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-  const mine = route.n = (route.n || 0) + 1; view = null; try { const v = await tabs[k][1](); if (mine !== route.n) return; view = v; main.replaceChildren(...v.el); } catch (e) { if (mine === route.n && e.status !== 401) main.replaceChildren(h('div.card', h('p', e.message), h('div', h('button.o', { onclick: route }, 'Try again')))); }
+  const mine = route.n = (route.n || 0) + 1; view = null; try { const v = await tabs[k][1](); if (mine !== route.n) return; view = v; main.replaceChildren(...v.el); if (route.k && route.k !== k) scrollTo(0, 0); route.k = k; } catch (e) { if (mine === route.n && e.status !== 401) main.replaceChildren(h('div.card', h('p', e.message), h('div', h('button.o', { onclick: route }, 'Try again')))); }
 }
 async function start() {
-  banner.sig = null; app.replaceChildren(h('header', h('h1', hello.name || 'Weaved Plug')), h('nav', Object.entries(tabs).map(([k, t]) => h('a', { href: '#' + k }, t[0]))), h('div', notes, h('main'))); await refresh(); document.title = hello.name || 'Weaved Plug'; route();
+  banner.sig = null; app.replaceChildren(h('header', h('h1', hello.name || 'Weaved Plug')), h('nav', Object.entries(tabs).map(([k, t]) => h('a', { href: '#' + k, onclick: go }, t[0]))), h('div', notes, h('main'))); await refresh(); document.title = hello.name || 'Weaved Plug'; route();
 }
 async function boot() {
   try { hello = await api('GET', '/hello'); } catch (e) { app.replaceChildren(h('div.center', h('div.card', h('p', e.message), h('div', h('button', { onclick: boot }, 'Try again'))))); return; }
+  document.getElementById('foot').hidden = hello.setup;
   if (hello.loggedIn) return start(); if (!hello.setup) return showLogin();
   try { const c = await wifiCard(true); app.replaceChildren(h('header', h('h1', hello.name)), hello.message ? h('div.note.err', { role: 'alert' }, hello.message + ' Check the details and try again.') : '', c, h('div', h('button.o', { onclick: showLogin }, 'Log in for all settings'))); } catch (e) { showLogin(); }
 }
